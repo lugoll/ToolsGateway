@@ -175,6 +175,25 @@ The gateway saves the token only if Google granted exactly the catalog's
 scopes, returned a refresh token, and the signed-in account is the configured
 address.
 
+#### Google's own MCP servers (`gmail-mcp`, `google-calendar-mcp`)
+
+Since 2026-11-24 Google runs hosted MCP servers for Gmail and Calendar, and from
+2027-02-01 it requires AI agents to use them (or its CLI) instead of the REST
+APIs that the native `gmail` / `google-calendar` entries call. The two catalog
+entries proxy them as remote servers (`/mcp/v1self`, the endpoint without
+send, reply, forward and delete), signed in with the same paste-back flow and
+the same instance client. Extra setup in the Google project:
+
+- enable `gmailmcp.googleapis.com` and `calendarmcp.googleapis.com` (next to
+  the Gmail and Calendar APIs)
+- tick **Use this client for an AI-powered agent** on the OAuth client;
+  without it Google answers with a bare `invalid token`
+
+The entries also request `openid` and `email`: the gateway checks the
+signed-in address from the id_token, without a REST call. Their tools are
+Google's, passed through as they are; see the comments in the catalog files
+for what is forbidden and what is off by default.
+
 ### Remote MCP servers (Todoist)
 
 "Connect" runs the MCP authorization flow through the MCP SDK: discovery,

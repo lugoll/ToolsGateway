@@ -1,0 +1,37 @@
+# Google Calendar through Google's hosted MCP server (Workspace MCP, GA since
+# 2026-11-24). From 2027-02-01 Google requires AI agents to use these servers
+# instead of the Calendar REST API (the native `google-calendar` entry).
+#
+# Needs the instance's Google OAuth client with "Use this client for an
+# AI-powered agent" ticked, and the Calendar MCP service enabled
+# (calendarmcp.googleapis.com). Scopes as in Google's Calendar MCP guide, plus
+# openid + email for the account check.
+#
+# /mcp/v1self does not serve delete_event; it is forbidden here too.
+# create_event / update_event can take guests, and Google then emails them,
+# which the native connector never allows. The tools are passed through as
+# they are, so they are off by default: switch them on knowingly.
+# respond_to_event notifies the organiser: off by default as well.
+id: google-calendar-mcp
+label: Google Calendar (Google MCP)
+description: Read Google calendars, find free times and (when switched on) plan events, through Google's MCP server.
+kind: remote
+integration: googlecalendar
+url: https://calendarmcp.googleapis.com/mcp/v1self
+fields:
+  - name: email
+    label: Google account
+    type: email
+oauth:
+  provider: google
+  scopes:
+    - openid
+    - https://www.googleapis.com/auth/userinfo.email
+    - https://www.googleapis.com/auth/calendar.calendarlist.readonly
+    - https://www.googleapis.com/auth/calendar.events.freebusy
+    - https://www.googleapis.com/auth/calendar.events.readonly
+    - https://www.googleapis.com/auth/calendar.events
+tools:
+  forbid: ["delete_*"]
+  deny: ["create_event", "update_event", "respond_to_event"]
+timeout: 60

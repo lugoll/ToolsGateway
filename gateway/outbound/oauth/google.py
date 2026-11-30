@@ -19,6 +19,7 @@ client secret does not invalidate the accounts.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -27,7 +28,10 @@ import time
 from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+import httpx2
 import requests
+
+from ...connectors.http import without_http3
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -51,6 +55,20 @@ class Pending:
     scopes: list[str]
     verifier: str
     created: float = field(default_factory=time.monotonic)
+
+
+def _id_token_email(id_token: str | None) -> str | None:
+    """The verified address from the OpenID id_token (scopes openid + email). It came
+    straight from Google's token endpoint over TLS, so its signature need not be checked
+    (OpenID Connect Core 3.1.3.7). Used by the MCP entries: no REST call needed."""
+    if not id_token or id_token.count(".") != 2:
+        return None
+    payload = id_token.split(".")[1]
+    try:
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except ValueError:
+        return None
+    return claims.get("email") if claims.get("email_verified") else None
 
 
 def _same_address(a: str, b: str) -> bool:
@@ -131,7 +149,7 @@ class GoogleOAuth:
         if not body.get("refresh_token"):
             raise GoogleAuthError("refusing to save: no refresh token (remove the app's access in "
                                   "myaccount.google.com → Security → Third-party access, then retry)")
-        signed_in = self._account_of(body["access_token"], granted)
+        signed_in = _id_token_email(body.get("id_token")) or self._account_of(body["access_token"], granted)
         if not signed_in:
             raise GoogleAuthError("refusing to save: could not check which account signed in; try again")
         if pending.email and not _same_address(signed_in, pending.email):
@@ -158,3 +176,37 @@ class GoogleOAuth:
         except requests.RequestException:
             return None
         return None
+
+
+class GoogleBearerAuth(httpx2.Auth):
+    """Remote MCP servers of Google (gmailmcp.googleapis.com, ...): the stored refresh
+    token as a Bearer access token, refreshed when it expires or on a 401. The
+    refresh is blocking (google-auth), so it runs in a thread, over TCP only."""
+
+    def __init__(self, info: str):
+        from google.oauth2.credentials import Credentials
+        self.creds = Credentials.from_authorized_user_info(json.loads(info))
+        self._lock = asyncio.Lock()
+
+    async def _refresh(self, force: bool = False) -> None:
+        from google.auth.exceptions import RefreshError
+        from google.auth.transport.requests import Request
+        async with self._lock:
+            if not force and self.creds.valid:
+                return
+            try:
+                await asyncio.to_thread(self.creds.refresh, Request(session=without_http3(requests.Session())))
+            except RefreshError as exc:
+                raise GoogleAuthError(f"Google refused the stored sign-in ({exc}); connect it again") from None
+
+    async def async_auth_flow(self, request):
+        await self._refresh()
+        request.headers["Authorization"] = f"Bearer {self.creds.token}"
+        response = yield request
+        if response.status_code == 401:
+            await self._refresh(force=True)
+            request.headers["Authorization"] = f"Bearer {self.creds.token}"
+            yield request
+
+    def sync_auth_flow(self, request):
+        raise RuntimeError("GoogleBearerAuth is async only")

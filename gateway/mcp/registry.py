@@ -30,7 +30,7 @@ from pydantic import ValidationError
 from ..auth.users import User, Users
 from ..catalog import Catalog
 from ..connectors import AccountRuntime, ConnectorContext, load_connector
-from ..outbound.oauth.google import GoogleAuthError, GoogleOAuth, authorized_user_info
+from ..outbound.oauth.google import GoogleAuthError, GoogleBearerAuth, GoogleOAuth, authorized_user_info
 from ..outbound.oauth.mcp import McpOAuth
 from ..outbound.remote_mcp import build_proxy, render_headers
 from ..storage.audit import AuditLog
@@ -386,7 +386,14 @@ class Registry:
         secrets = self._secrets(c)
         url = entry.url or values.get("url")
         auth = None
-        if entry.oauth is not None:
+        if entry.oauth is not None and entry.oauth.provider == "google":
+            # Google's own MCP servers: the instance's Google client and the paste-back sign-in.
+            info = self._google_token(secrets["oauth_token"]) if "oauth_token" in secrets else None
+            if info is None:
+                integ.reason = f"not authorised yet: {self.auth_hint(c.name)}"
+                return
+            auth = GoogleBearerAuth(info)
+        elif entry.oauth is not None:
             if self.mcp_oauth is None:
                 integ.reason = "OAuth for remote servers is not configured"
                 return

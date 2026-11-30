@@ -1,0 +1,35 @@
+# Gmail through Google's hosted MCP server (Workspace MCP, GA since 2026-11-24).
+# From 2027-02-01 Google requires AI agents to use these servers instead of the
+# Gmail REST API (the native `gmail` entry).
+#
+# Needs the instance's Google OAuth client (admin settings) with "Use this client
+# for an AI-powered agent" ticked, and the Gmail MCP service enabled in its project
+# (gmailmcp.googleapis.com). Connected with "Connect with Google"; openid + email
+# let the gateway check the signed-in address without a REST call.
+#
+# /mcp/v1self is the endpoint without form elicitation: it does not serve
+# send_message, reply, forward or apply_sensitive_*_label at all. They are also
+# forbidden here, in case Google adds them. create_filter is forbidden as well:
+# a filter can forward mail.
+id: gmail-mcp
+label: Gmail (Google MCP)
+description: Search, read, label and draft mail in a Gmail account through Google's MCP server. Nothing is ever sent.
+kind: remote
+integration: googlemail
+url: https://gmailmcp.googleapis.com/mcp/v1self
+fields:
+  - name: email
+    label: Gmail address
+    type: email
+oauth:
+  provider: google
+  scopes:
+    - openid
+    - https://www.googleapis.com/auth/userinfo.email
+    - https://www.googleapis.com/auth/gmail.readonly
+    - https://www.googleapis.com/auth/gmail.compose
+    - https://www.googleapis.com/auth/gmail.modify
+tools:
+  forbid: ["send*", "reply*", "forward*", "apply_sensitive_*", "create_filter"]
+  deny: ["trash_*", "mark_*_spam"]
+timeout: 60
