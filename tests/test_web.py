@@ -136,3 +136,18 @@ def test_password_change_ends_sessions(app, admin):
     assert admin.get("/").status_code == 303                                # logged out
     with client(app) as c:
         assert login(c, "admin", "another-password-2").status_code == 303
+
+
+def test_ics_subscription_is_read_only_and_its_link_secret(admin, services):
+    form = admin.get("/connections/new/ics-subscription").text
+    link = "webcal://p01-calendars.icloud.com/published/2/s3cr3t-token"
+    r = admin.post("/connections/new/ics-subscription", data={
+        "csrf": csrf(form), "name": "fixtures", "label": "Fixtures", "url": link, "timezone": "Europe/Berlin"})
+    assert r.status_code == 303
+    detail = admin.get(r.headers["location"]).text
+    assert "s3cr3t-token" not in detail                                       # the link is a secret
+    assert 'name="cap_read"' in detail and 'name="cap_write"' not in detail   # nothing else to switch on
+    admin.post(f"{r.headers['location']}/capabilities",
+               data={"csrf": csrf(detail), "cap_read": "on", "cap_write": "on", "cap_delete": "on"})
+    c = next(c for c in services.connections.for_user(services.users.by_name("admin").id) if c.name == "fixtures")
+    assert services.connections.effective_capabilities(c) == {"read"}

@@ -15,7 +15,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from ..connectors import CONNECTORS, load_connector
+from ..connectors import CONNECTORS, backend_capabilities, load_connector
 
 SLUG = r"^[a-z][a-z0-9-]{0,31}$"
 PLACEHOLDER = re.compile(r"\{([a-z_][a-z0-9_]*)\}")
@@ -130,9 +130,10 @@ def _validate_native(entry: CatalogEntry) -> None:
     if entry.backend not in connector.BACKENDS:
         raise CatalogError(f"backend: one of {', '.join(sorted(connector.BACKENDS))}")
     if entry.capabilities:
-        unknown = set(entry.capabilities.default) - set(connector.CAPABILITIES)
+        known = backend_capabilities(connector, entry.backend)
+        unknown = set(entry.capabilities.default) - set(known)
         if unknown:
-            raise CatalogError(f"capabilities: unknown {sorted(unknown)} (known: {', '.join(connector.CAPABILITIES)})")
+            raise CatalogError(f"capabilities: unknown {sorted(unknown)} (known: {', '.join(known)})")
 
 
 def parse_entry(data: object, where: str) -> CatalogEntry:

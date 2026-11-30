@@ -10,6 +10,7 @@ def test_shipped_catalog_loads():
     assert {"icloud-mail", "gmail", "remote-mcp"} <= set(cat.entries)
     assert "mail" in cat.native_integrations
     assert [f.name for f in cat.get("icloud-mail").secret_fields] == ["password"]
+    assert [f.name for f in cat.get("ics-subscription").secret_fields] == ["url"]   # links carry tokens
 
 
 @pytest.mark.parametrize("data, message", [
@@ -17,6 +18,8 @@ def test_shipped_catalog_loads():
     ({"id": "x", "label": "X", "kind": "native", "integration": "mail", "backend": "pop3"}, "backend: one of"),
     ({"id": "x", "label": "X", "kind": "native", "integration": "mail", "backend": "imap",
       "capabilities": {"default": ["send"]}}, r"unknown \['send'\]"),
+    ({"id": "x", "label": "X", "kind": "native", "integration": "calendar", "backend": "ics",
+      "capabilities": {"default": ["read", "write"]}}, r"unknown \['write'\]"),
     ({"id": "x", "label": "X", "kind": "native", "integration": "mail", "backend": "imap",
       "tools": {"deny": ["*"]}}, "no url, headers or tools"),
     ({"id": "x", "label": "X", "kind": "remote", "integration": "x"}, "need `url`"),

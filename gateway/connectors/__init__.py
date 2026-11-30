@@ -5,6 +5,7 @@ A connector is a package in this directory that exposes
     INTEGRATION: str              the path segment, /mcp/<user>/<INTEGRATION>
     BACKENDS: set[str]            provider protocols it speaks (imap, gmail, ...)
     CAPABILITIES: tuple[str, ...] what an account may allow (read, move, ...)
+    BACKEND_CAPABILITIES: dict    optional: {backend: capabilities} for backends that can do less
     CHECK: (tool, key)            "Test connection" calls tool(account=...) and counts result[key]
     build(accounts: list[AccountRuntime], ctx: ConnectorContext) -> FastMCP
         one tool set over all of a user's accounts of this integration; tools
@@ -71,3 +72,8 @@ def load_connector(name: str) -> ModuleType:
     if name not in CONNECTORS:
         raise KeyError(f"unknown connector '{name}' (known: {', '.join(sorted(CONNECTORS))})")
     return importlib.import_module(CONNECTORS[name])
+
+
+def backend_capabilities(connector: ModuleType, backend: str | None) -> tuple[str, ...]:
+    """What an account of this backend can allow at all (a read-only feed: only read)."""
+    return tuple(getattr(connector, "BACKEND_CAPABILITIES", {}).get(backend, connector.CAPABILITIES))

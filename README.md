@@ -15,7 +15,8 @@ Two kinds of connection:
   without a usable upstream server. All accounts of one kind form one tool
   set, and the connector speaks each provider's protocol:
   - `mail`: IMAP (iCloud, t-online, any) and the Gmail API
-  - `calendar`: CalDAV (iCloud, any) and the Google Calendar API
+  - `calendar`: CalDAV (iCloud, any), the Google Calendar API and subscribed
+    ICS feeds (`webcal://`, read only)
 - **Remote MCP servers** (Todoist's hosted server, anything speaking
   streamable HTTP) are proxied as they are. Static headers or MCP OAuth are
   supported, and each tool can be switched on or off.
@@ -137,6 +138,12 @@ Pages are server-rendered with plain HTML forms and no JavaScript.
   events are read-only. Google calls pass `sendUpdates=none`.
 - **CalDAV:** iCloud with an app-specific password, or any server. **Google:**
   the Calendar API with scopes `calendar.events` + `calendar.calendarlist.readonly`.
+- **ICS subscriptions** (`ics-subscription`): one `.ics` / `webcal://` link per
+  connection, read only (no other capability can be switched on). Subscriptions
+  made in Apple Calendar are not served over iCloud CalDAV, so each one is added
+  here with its link. The link is a secret (it often carries a token) and never
+  shows up in errors or logs. The feed is cached in memory for 15 minutes, then
+  revalidated with ETag / Last-Modified; at most 10 MB per feed.
 
 Every change made through a tool (moved mail, saved draft, created event, ...)
 is an audit entry with what a person needs to find it again.

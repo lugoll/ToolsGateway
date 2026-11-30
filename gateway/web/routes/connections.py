@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.routing import Route
 
-from ...connectors import load_connector
+from ...connectors import backend_capabilities, load_connector
 from ...storage.connections import Connection, ConnectionSetupError
 from ..common import form, page, web
 
@@ -78,7 +78,8 @@ async def detail(request: Request, session):
     capabilities = []
     if entry and entry.kind == "native":
         effective = w.s.connections.effective_capabilities(c)
-        capabilities = [(cap, cap in effective) for cap in load_connector(c.integration).CAPABILITIES]
+        known = backend_capabilities(load_connector(c.integration), entry.backend)
+        capabilities = [(cap, cap in effective) for cap in known]
     return w.render(request, "connection.html", c=c, entry=entry, owner=owner, owner_user=owner_user,
                     secrets=w.s.secrets.describe(c.id), tools=tools, tools_error=tools_error,
                     capabilities=capabilities, endpoint=f"{w.s.settings.public_url}/mcp/{owner_user.name}/"
@@ -126,7 +127,7 @@ async def action(request: Request, session):
         audit("connection_changed")
         w.flash(session, "Saved.")
     elif what == "capabilities":
-        known = load_connector(c.integration).CAPABILITIES
+        known = backend_capabilities(load_connector(c.integration), entry.backend if entry else None)
         chosen = [cap for cap in known if data.get(f"cap_{cap}") == "on"]
         w.s.connections.update(c, capabilities=chosen)
         audit("capabilities_changed", capabilities=chosen)

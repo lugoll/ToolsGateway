@@ -17,6 +17,7 @@ dependencies = [
     "jinja2>=3.1",
     "python-multipart>=0.0.20",
     "caldav>=1.4",
+    "recurring-ical-events>=3.0",
     "niquests>=3.21",
 ]
 

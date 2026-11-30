@@ -92,3 +92,32 @@ def sort_key(event: dict) -> datetime:
         return datetime.combine(date.fromisoformat(start), time(0), timezone.utc)
     dt = datetime.fromisoformat(start)
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+
+
+def aware(value, tz: ZoneInfo) -> date | datetime:
+    """An iCalendar date or datetime; floating times are taken to be in the account's zone."""
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=tz)
+    return value
+
+
+def vevent_to_event(comp, cal_key: str, tz: ZoneInfo) -> dict:
+    """An iCalendar VEVENT (CalDAV object or ICS feed) as the agent sees it."""
+    start = aware(comp.get("dtstart").dt, tz)
+    if comp.get("dtend") is not None:
+        end = aware(comp.get("dtend").dt, tz)
+    elif comp.get("duration") is not None:
+        end = start + comp.get("duration").dt
+    else:
+        end = start + timedelta(days=1) if not isinstance(start, datetime) else start
+    rid = comp.get("recurrence-id")
+    event_id = f"{cal_key}|{comp.get('uid')}"
+    if rid is not None:
+        event_id += f"|{iso(aware(rid.dt, tz))}"
+    return {
+        "id": event_id, "calendar": cal_key, "summary": str(comp.get("summary") or "(no title)"),
+        "start": iso(start), "end": iso(end), "all_day": not isinstance(start, datetime),
+        "location": str(comp.get("location") or ""), "description": clip(str(comp.get("description") or "")),
+        "recurring": comp.get("rrule") is not None or rid is not None,
+        "has_guests": bool(comp.get("attendee")), "status": str(comp.get("status") or "CONFIRMED").lower(),
+    }

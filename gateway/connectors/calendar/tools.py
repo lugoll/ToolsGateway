@@ -1,4 +1,4 @@
-"""The calendar tools the agent sees, the same for every provider (CalDAV, Google).
+"""The calendar tools the agent sees, the same for every provider (CalDAV, Google, ICS feeds).
 
 Reading can span all accounts at once ("what is on today"); writing names one
 account (or uses the only one). Every create, update and delete is recorded
@@ -17,6 +17,7 @@ from .. import READ, AccountRuntime, ConnectorContext, hints
 from .config import CalAccount, CalendarConfigError, account_from_runtime
 from .dav import CaldavBackend
 from .gcal import GoogleCalendarBackend
+from .ics import IcsBackend
 from .model import CalendarError, check_span, default_end, parse_moment, sort_key, window
 
 TOOLS = ("list_accounts", "list_calendars", "list_events", "get_event", "search_events",
@@ -35,6 +36,8 @@ RangeArg = Annotated[str | None, Field(description="YYYY-MM-DD or YYYY-MM-DDTHH:
 def make_backend(acc: CalAccount, ctx: ConnectorContext):
     if acc.backend == "caldav":
         return CaldavBackend(acc, TIMEOUT)
+    if acc.backend == "ics":
+        return IcsBackend(acc, TIMEOUT)
     return GoogleCalendarBackend(acc, TIMEOUT, ctx.auth_hint)
 
 

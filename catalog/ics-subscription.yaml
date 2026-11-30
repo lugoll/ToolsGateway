@@ -1,0 +1,22 @@
+# A subscribed calendar feed (.ics / webcal://): holidays, sports fixtures,
+# shared calendars that are only published as a link. Read only. The link is
+# stored encrypted, because it often contains an access token.
+id: ics-subscription
+label: Calendar subscription (ICS / webcal)
+description: Read events from a subscribed .ics calendar link. Read only.
+kind: native
+integration: calendar
+backend: ics
+fields:
+  - name: url
+    label: Subscription link (webcal://… or https://….ics)
+    type: secret
+    help: "iCloud: Calendar app → right-click the subscription → Get Info → URL"
+  - name: default_calendar
+    label: Name to show (default the feed's own)
+    required: false
+  - name: timezone
+    label: Time zone (for times without one)
+    default: Europe/Berlin
+capabilities:
+  default: [read]

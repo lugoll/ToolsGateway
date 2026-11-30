@@ -23,7 +23,7 @@ from icalendar import Calendar as ICalendar
 from icalendar import Event as IEvent
 
 from .config import CalAccount
-from .model import CalendarError, Moment, check_span, clip, iso, zone
+from .model import CalendarError, Moment, aware, check_span, iso, vevent_to_event, zone
 
 
 def _key(cal) -> str:
@@ -98,29 +98,10 @@ class CaldavBackend:
         return parts[0], parts[1], parts[2] if len(parts) == 3 else None
 
     def _moment(self, value) -> date | datetime:
-        if isinstance(value, datetime):
-            return value if value.tzinfo else value.replace(tzinfo=self.tz)
-        return value
+        return aware(value, self.tz)
 
     def _to_event(self, cal_key: str, comp) -> dict:
-        start = self._moment(comp.get("dtstart").dt)
-        if comp.get("dtend") is not None:
-            end = self._moment(comp.get("dtend").dt)
-        elif comp.get("duration") is not None:
-            end = start + comp.get("duration").dt
-        else:
-            end = start + timedelta(days=1) if not isinstance(start, datetime) else start
-        rid = comp.get("recurrence-id")
-        event_id = f"{cal_key}|{comp.get('uid')}"
-        if rid is not None:
-            event_id += f"|{iso(self._moment(rid.dt))}"
-        return {
-            "id": event_id, "calendar": cal_key, "summary": str(comp.get("summary") or "(no title)"),
-            "start": iso(start), "end": iso(end), "all_day": not isinstance(start, datetime),
-            "location": str(comp.get("location") or ""), "description": clip(str(comp.get("description") or "")),
-            "recurring": comp.get("rrule") is not None or rid is not None,
-            "has_guests": bool(comp.get("attendee")), "status": str(comp.get("status") or "CONFIRMED").lower(),
-        }
+        return vevent_to_event(comp, cal_key, self.tz)
 
     @staticmethod
     def _master(obj, recurrence: str | None):

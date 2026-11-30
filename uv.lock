@@ -1980,6 +1980,7 @@ dependencies = [
     { name = "niquests" },
     { name = "python-multipart" },
     { name = "pyyaml" },
+    { name = "recurring-ical-events" },
     { name = "requests" },
     { name = "uvicorn" },
 ]
@@ -2005,6 +2006,7 @@ requires-dist = [
     { name = "niquests", specifier = ">=3.21" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "recurring-ical-events", specifier = ">=3.0" },
     { name = "requests", specifier = ">=2.32" },
     { name = "uvicorn", specifier = "==0.54.0" },
 ]

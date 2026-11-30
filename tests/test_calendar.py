@@ -80,7 +80,7 @@ async def call(server, tool, **args):
 async def test_exact_tool_set():
     server = server_for([], [])
     assert {t.name for t in await server.list_tools()} == set(tools.TOOLS)
-    for cls in (tools.CaldavBackend, GoogleCalendarBackend):     # nothing that invites
+    for cls in (tools.CaldavBackend, GoogleCalendarBackend, tools.IcsBackend):     # nothing that invites
         assert not [m for m in dir(cls) if any(w in m.lower() for w in ("invite", "attendee", "send"))]
 
 
@@ -259,3 +259,152 @@ def test_google_refuses_guests_and_recurring(google):
         google.get("primary|gone")
     with pytest.raises(CalendarError, match="not an event id"):
         google.get("nonsense")
+
+
+# ------------------------------------------------------------------ ICS feeds
+FEED = """BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:test
+X-WR-CALNAME:Fixtures
+X-WR-TIMEZONE:Europe/Berlin
+BEGIN:VEVENT
+UID:match-1
+DTSTAMP:20261001T000000Z
+DTSTART:20261021T180000
+DTEND:20261021T200000
+SUMMARY:Home game
+LOCATION:Stadium
+END:VEVENT
+BEGIN:VEVENT
+UID:training
+DTSTAMP:20261001T000000Z
+DTSTART:20261020T090000
+DTEND:20261020T100000
+RRULE:FREQ=WEEKLY;COUNT=3
+SUMMARY:Training
+END:VEVENT
+BEGIN:VEVENT
+UID:training
+DTSTAMP:20261001T000000Z
+RECURRENCE-ID;TZID=Europe/Berlin:20261027T090000
+DTSTART;TZID=Europe/Berlin:20261029T090000
+DTEND;TZID=Europe/Berlin:20261029T100000
+SUMMARY:Training (moved)
+END:VEVENT
+BEGIN:VEVENT
+UID:holiday
+DTSTAMP:20261001T000000Z
+DTSTART;VALUE=DATE:20261031
+DTEND;VALUE=DATE:20261101
+SUMMARY:Reformation Day
+END:VEVENT
+END:VCALENDAR
+"""
+TOKEN = "s3cr3t-token"
+
+
+@pytest.fixture
+def feed():
+    """A feed host that counts requests, answers 304 to a matching ETag and can be told to fail."""
+    state = {"hits": 0, "not_modified": 0, "status": "200 OK", "body": FEED}
+
+    def app(environ, start_response):
+        state["hits"] += 1
+        if environ.get("PATH_INFO") != f"/{TOKEN}/cal.ics":
+            start_response("404 Not Found", [("Content-Type", "text/plain")])
+            return [b"no"]
+        if environ.get("HTTP_IF_NONE_MATCH") == '"v1"':
+            state["not_modified"] += 1
+            start_response("304 Not Modified", [])
+            return [b""]
+        start_response(state["status"], [("Content-Type", "text/calendar"), ("ETag", '"v1"')])
+        return [state["body"].encode()]
+
+    port = free_port()
+    server = make_server("127.0.0.1", port, app, handler_class=_Quiet)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    state["url"] = f"http://127.0.0.1:{port}/{TOKEN}/cal.ics"
+    yield state
+    server.shutdown()
+
+
+def ics_account(url, caps=("read",), name="fixtures"):
+    return AccountRuntime(name=name, label="Fixtures", backend="ics", values={"timezone": "Europe/Berlin"},
+                          secrets={"url": url}, capabilities=set(caps))
+
+
+async def test_ics_reads_and_expands(feed, changes):
+    server = server_for([ics_account(feed["url"])], changes)
+    cals = (await call(server, "list_calendars"))["calendars"]
+    assert cals == [{"id": "feed", "name": "Fixtures", "read_only": True}]
+
+    events = (await call(server, "list_events", start="2026-10-19", end="2026-11-08"))["events"]
+    assert [(e["summary"], e["start"]) for e in events] == [
+        ("Training", "2026-10-20T09:00:00+02:00"),         # floating time in X-WR-TIMEZONE
+        ("Home game", "2026-10-21T18:00:00+02:00"),
+        ("Training (moved)", "2026-10-29T09:00:00+01:00"),  # the override replaces 27 Oct
+        ("Reformation Day", "2026-10-31"),
+        ("Training", "2026-11-03T09:00:00+01:00"),
+    ]
+    assert all(e["account"] == "fixtures" and e["calendar"] == "feed" for e in events)
+    assert events[3]["all_day"] and events[0]["recurring"] and not events[1]["recurring"]
+
+    for e in events:                                       # every listed id opens
+        got = await call(server, "get_event", id=e["id"])
+        assert (got["id"], got["summary"], got["start"]) == (e["id"], e["summary"], e["start"])
+    assert (await call(server, "get_event", id="feed|match-1"))["location"] == "Stadium"
+    found = (await call(server, "search_events", query="stadium", start="2026-10-01"))["events"]
+    assert [e["summary"] for e in found] == ["Home game"]
+    assert (await call(server, "list_events", start="2026-10-19", calendar="Fixtures"))["events"]
+    with pytest.raises(ToolError, match="calendar 'Work' not found"):
+        await call(server, "list_events", start="2026-10-19", calendar="Work", account="fixtures")
+    assert feed["hits"] == 1                               # one download serves all of the above
+
+
+async def test_ics_is_read_only_whatever_is_stored(feed, changes):
+    server = server_for([ics_account(feed["url"], caps=("read", "write", "delete"))], changes)
+    accounts = (await call(server, "list_accounts"))["accounts"]
+    assert accounts[0]["allows"] == ["read"]
+    with pytest.raises(ToolError, match="does not allow write"):
+        await call(server, "create_event", summary="x", start="2026-10-21")
+    with pytest.raises(ToolError, match="does not allow delete"):
+        await call(server, "delete_event", id="feed|match-1")
+    with pytest.raises(CalendarError, match="read-only"):     # and the backend itself refuses too
+        tools.IcsBackend(tools.account_from_runtime(ics_account(feed["url"])), 5).create()
+    assert changes == []
+
+
+def test_ics_cache_revalidates_with_etag(feed, monkeypatch):
+    from gateway.connectors.calendar import ics
+    backend = ics.IcsBackend(tools.account_from_runtime(ics_account(feed["url"])), 5)
+    assert backend.calendars()[0]["name"] == "Fixtures"
+    backend.calendars()
+    assert feed["hits"] == 1
+    monkeypatch.setattr(ics, "CACHE_SECONDS", 0)
+    assert backend.calendars()[0]["name"] == "Fixtures"   # 304: the cached feed stays
+    assert (feed["hits"], feed["not_modified"]) == (2, 1)
+
+
+async def test_ics_errors_never_show_the_link(feed, changes):
+    port = free_port()
+    accounts = [ics_account(feed["url"].replace("cal.ics", "gone.ics"), name="gone"),
+                ics_account(f"http://127.0.0.1:{port}/{TOKEN}/cal.ics", name="down"),
+                ics_account(feed["url"], name="ok")]
+    server = server_for(accounts, changes)
+    result = await call(server, "list_events", start="2026-10-19")
+    assert {e["account"] for e in result["events"]} == {"ok"}
+    assert "404" in result["errors"]["gone"] and "cannot reach 127.0.0.1" in result["errors"]["down"]
+    assert TOKEN not in json.dumps(result)
+    feed["status"], feed["body"] = "200 OK", "<html>login</html>"
+    with pytest.raises(ToolError) as err:
+        await call(server_for([ics_account(feed["url"])], changes), "list_calendars")
+    assert "did not send an iCalendar feed" in str(err.value) and TOKEN not in str(err.value)
+
+
+def test_ics_feed_url():
+    from gateway.connectors.calendar.ics import feed_url
+    assert feed_url("webcal://p01-calendars.icloud.com/x.ics") == "https://p01-calendars.icloud.com/x.ics"
+    assert feed_url(" https://example.org/a.ics ") == "https://example.org/a.ics"
+    for bad in ("file:///etc/passwd", "ftp://example.org/a.ics", "example.org/a.ics", "https://"):
+        with pytest.raises(CalendarError):
+            feed_url(bad)
