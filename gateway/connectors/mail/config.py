@@ -1,14 +1,13 @@
-"""Mail accounts from connections (catalog entries icloud-mail, gmail, imap, ...).
+"""Mail accounts from connections (catalog entries icloud-mail, tonline-mail, imap, ...).
 
 Values per account (catalog settings + the user's fields):
     imap:  email, host, port (993), username (default: email), tls (true), drafts_folder
            secret password
-    gmail: email; secret oauth_token (authorized-user JSON from the Google flow)
-    both:  drafts = "any" | "reply-only"
+    all:   drafts = "any" | "reply-only"
 
 capabilities: what the agent may do with the account. `read` lists and opens
-mail; `mark_read` changes the \\Seen flag / UNREAD label; `draft` saves drafts;
-`move` moves a mail to another folder / label, Trash and Spam included (every
+mail; `mark_read` changes the \\Seen flag; `draft` saves drafts;
+`move` moves a mail to another folder, Trash and Spam included (every
 move is written to the audit log). Nothing sends or permanently deletes mail.
 drafts: "any" (default) or "reply-only" (only replies, only to people already in
 the thread; blunts the "Trojan draft" exfiltration path).
@@ -20,7 +19,7 @@ from dataclasses import dataclass, field
 from .. import AccountRuntime
 
 CAPABILITIES = ("read", "mark_read", "draft", "move")
-BACKENDS = {"imap", "gmail"}
+BACKENDS = {"imap"}
 
 
 class MailConfigError(ValueError):
@@ -45,7 +44,6 @@ class Account:
     password: str | None = field(default=None, repr=False)
     tls: bool = True
     drafts_folder: str | None = None
-    token: str | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -74,17 +72,14 @@ def account_from_runtime(rt: AccountRuntime) -> Account:
                   email=str(v.get("email") or v.get("username") or ""), capabilities=caps, drafts=drafts)
     if not acc.email:
         raise MailConfigError(f"{where}: email is required")
-    if rt.backend == "imap":
-        acc.host = v.get("host")
-        acc.username = str(v.get("username") or acc.email)
-        acc.password = rt.secrets.get("password")
-        if not acc.host:
-            raise MailConfigError(f"{where}: host is required for imap")
-        if not acc.password:
-            raise MailConfigError(f"{where}: no password set")
-        acc.port = int(v.get("port") or 993)
-        acc.tls = _bool(v.get("tls", True))
-        acc.drafts_folder = v.get("drafts_folder") or None
-    else:
-        acc.token = rt.secrets.get("oauth_token")
+    acc.host = v.get("host")
+    acc.username = str(v.get("username") or acc.email)
+    acc.password = rt.secrets.get("password")
+    if not acc.host:
+        raise MailConfigError(f"{where}: host is required for imap")
+    if not acc.password:
+        raise MailConfigError(f"{where}: no password set")
+    acc.port = int(v.get("port") or 993)
+    acc.tls = _bool(v.get("tls", True))
+    acc.drafts_folder = v.get("drafts_folder") or None
     return acc

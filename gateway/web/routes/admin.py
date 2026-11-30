@@ -1,4 +1,4 @@
-"""Admin pages: users (create, role, disable, password reset, delete) and instance settings."""
+"""Admin pages: users (create, role, disable, password reset, delete) and instance information."""
 from __future__ import annotations
 
 from starlette.exceptions import HTTPException
@@ -8,13 +8,6 @@ from starlette.routing import Route
 from ...auth.passwords import PasswordPolicyError
 from ...auth.users import UserError
 from ..common import form, page, web
-
-# Instance-wide secrets the admin sets: the Google OAuth client used by Gmail and Google Calendar.
-INSTANCE_SECRETS = {
-    "google_client_id": "Google OAuth client ID",
-    "google_client_secret": "Google OAuth client secret",
-}
-
 
 @page(admin=True)
 async def users(request: Request, session):
@@ -73,26 +66,14 @@ async def user(request: Request, session):
 
 @page(admin=True)
 async def settings(request: Request, session):
+    """What the instance tells the admin: the OAuth redirect address of remote MCP servers.
+    (Google clients are per user now: Account → Google.)"""
     w = web(request)
-    if request.method == "POST":
-        data = await form(request)
-        name = data.get("name", "")
-        if name not in INSTANCE_SECRETS:
-            raise HTTPException(400, "unknown setting")
-        if data.get("clear") == "1":
-            w.s.secrets.delete_instance(name)
-        elif data.get("value"):
-            w.s.secrets.set_instance(name, data["value"].strip(), by=session.user.name)
-        w.s.audit.record(session.user.name, "admin", "instance_setting_changed", detail={"setting": name})
-        w.flash(session, "Saved.")
-        return w.redirect("/admin/settings")
-    return w.render(request, "admin_settings.html", names=INSTANCE_SECRETS, stored=w.s.secrets.describe_instance(),
-                    redirect_uri=f"{w.s.settings.public_url}/oauth/mcp/callback",
-                    google_redirect=w.s.google_oauth.redirect_uri, google_paste_back=w.s.google_oauth.paste_back)
+    return w.render(request, "admin_settings.html", redirect_uri=f"{w.s.settings.public_url}/oauth/mcp/callback")
 
 
 routes = [
     Route("/admin/users", users, methods=["GET", "POST"]),
     Route("/admin/users/{name}", user, methods=["GET", "POST"]),
-    Route("/admin/settings", settings, methods=["GET", "POST"]),
+    Route("/admin/settings", settings),
 ]

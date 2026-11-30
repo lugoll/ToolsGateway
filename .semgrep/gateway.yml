@@ -3,7 +3,7 @@
 rules:
   - id: no-sending-mail
     message: >-
-      Least privilege: the gateway never sends or forwards mail (no SMTP, no Gmail send).
+      Least privilege: the gateway never sends or forwards mail (no SMTP; Google's send tools are forbidden in the catalog).
       Tools may read, label, move and draft.
     severity: ERROR
     languages: [python]
@@ -15,8 +15,8 @@ rules:
 
   - id: no-permanent-mail-delete
     message: >-
-      Least privilege: mail is never deleted permanently. Gmail: trash/untrash and labels only
-      (no DELETE, batchDelete or send); IMAP: expunge only the moved UID (uid_expunge).
+      Least privilege: mail is never deleted permanently (no DELETE, batchDelete or send);
+      Trash is a folder move, and IMAP expunges only the moved UID (uid_expunge).
     severity: ERROR
     languages: [python]
     paths:

@@ -1,4 +1,4 @@
-"""Encrypted values in the database: per connection and instance wide.
+"""Encrypted values in the database: per connection, per user and instance wide.
 
 Values are decrypted only when a connection is built or an OAuth flow needs
 them; the UI can set and remove them and sees when and by whom they were set,
@@ -58,6 +58,27 @@ class SecretStore:
     def delete(self, connection_id: int, name: str) -> None:
         self.db.execute("DELETE FROM secrets WHERE connection_id = ? AND name = ?", (connection_id, name))
 
+    # ---------------------------------------------------------------- users
+    def set_user(self, user_id: int, name: str, value: str, by: str) -> None:
+        enc = self.vault.encrypt(value, f"user:{user_id}:{name}")
+        self.db.execute(
+            "INSERT INTO user_secrets (user_id, name, value, updated, updated_by) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT (user_id, name) DO UPDATE SET value = excluded.value, "
+            "updated = excluded.updated, updated_by = excluded.updated_by",
+            (user_id, name, enc, now(), by))
+
+    def get_user(self, user_id: int, name: str) -> str | None:
+        row = self.db.one("SELECT value FROM user_secrets WHERE user_id = ? AND name = ?", (user_id, name))
+        return None if row is None else self.vault.decrypt(row["value"], f"user:{user_id}:{name}")
+
+    def describe_user(self, user_id: int) -> dict[str, dict]:
+        """name -> {updated, updated_by}: what the UI shows instead of the value."""
+        rows = self.db.all("SELECT name, updated, updated_by FROM user_secrets WHERE user_id = ?", (user_id,))
+        return {r["name"]: {"updated": r["updated"], "updated_by": r["updated_by"]} for r in rows}
+
+    def delete_user(self, user_id: int, name: str) -> None:
+        self.db.execute("DELETE FROM user_secrets WHERE user_id = ? AND name = ?", (user_id, name))
+
     # ------------------------------------------------------------- instance
     def set_instance(self, name: str, value: str, by: str) -> None:
         enc = self.vault.encrypt(value, f"instance:{name}")
@@ -88,6 +109,13 @@ class SecretStore:
                     conn.execute("UPDATE secrets SET value = ? WHERE connection_id = ? AND name = ?",
                                  (self.vault.encrypt(self.vault.decrypt(r["value"], aad), aad),
                                   r["connection_id"], r["name"]))
+                    changed += 1
+            for r in conn.execute("SELECT user_id, name, value FROM user_secrets").fetchall():
+                if not self.vault.is_current(r["value"]):
+                    aad = f"user:{r['user_id']}:{r['name']}"
+                    conn.execute("UPDATE user_secrets SET value = ? WHERE user_id = ? AND name = ?",
+                                 (self.vault.encrypt(self.vault.decrypt(r["value"], aad), aad),
+                                  r["user_id"], r["name"]))
                     changed += 1
             for r in conn.execute("SELECT name, value FROM instance_secrets").fetchall():
                 if not self.vault.is_current(r["value"]):

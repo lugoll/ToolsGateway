@@ -1,11 +1,10 @@
-"""Calendar accounts from connections (catalog entries icloud-calendar, google-calendar, caldav-calendar,
+"""Calendar accounts from connections (catalog entries icloud-calendar, caldav-calendar,
 ics-subscription).
 
 Values per account (catalog settings + the user's fields):
     caldav:  url (server or principal URL), username, timezone, default_calendar,
              auth_type (basic | digest; unset = ask the server first, one round trip more)
              secret password
-    google:  email, timezone, default_calendar; secret oauth_token (from the Google flow)
     ics:     timezone, default_calendar (the name shown; default the feed's own);
              secret url (webcal:// or https://, often carries a token). Read only.
 
@@ -23,7 +22,7 @@ from .. import AccountRuntime
 from .model import CalendarError, zone
 
 CAPABILITIES = ("read", "write", "delete")
-BACKENDS = {"caldav", "google", "ics"}
+BACKENDS = {"caldav", "ics"}
 BACKEND_CAPABILITIES = {"ics": ("read",)}
 
 
@@ -42,9 +41,7 @@ class CalAccount:
     url: str | None = None
     auth_type: str | None = None
     username: str | None = None
-    email: str | None = None
     password: str | None = field(default=None, repr=False)
-    token: str | None = field(default=None, repr=False)
 
 
 def account_from_runtime(rt: AccountRuntime) -> CalAccount:
@@ -72,11 +69,8 @@ def account_from_runtime(rt: AccountRuntime) -> CalAccount:
             raise CalendarConfigError(f"{where}: url and username are required")
         if not acc.password:
             raise CalendarConfigError(f"{where}: no password set")
-    elif rt.backend == "ics":
+    else:
         acc.url = rt.secrets.get("url")
         if not acc.url:
             raise CalendarConfigError(f"{where}: no feed address set")
-    else:
-        acc.email = v.get("email")
-        acc.token = rt.secrets.get("oauth_token")
     return acc

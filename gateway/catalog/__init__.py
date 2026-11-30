@@ -55,7 +55,7 @@ class Capabilities(_Model):
 
 
 class OAuthSpec(_Model):
-    """`google`: the instance's Google client with these scopes.
+    """`google`: the user's one Google sign-in (their own client) must allow these scopes.
     `mcp`: the MCP authorization flow of the remote server."""
     provider: Literal["google", "mcp"]
     scopes: list[str] = []
@@ -67,7 +67,7 @@ class CatalogEntry(_Model):
     description: str = ""
     kind: Literal["native", "remote"]
     integration: str = Field(pattern=SLUG)
-    backend: str | None = None              # native: connector backend (imap, gmail, ...)
+    backend: str | None = None              # native: connector backend (imap, caldav, ...)
     settings: dict[str, str | int | bool] = {}   # fixed values (host, port, base URL)
     fields: list[FieldSpec] = []
     capabilities: Capabilities | None = None
@@ -98,6 +98,8 @@ class CatalogEntry(_Model):
         else:
             if self.headers or self.url or self.tools.deny or self.tools.forbid:
                 raise ValueError("native entries have no url, headers or tools (capabilities instead)")
+            if self.oauth:
+                raise ValueError("native entries have no oauth (Google is connected through its MCP servers)")
         return self
 
     def field(self, name: str) -> FieldSpec | None:
@@ -117,6 +119,12 @@ class Catalog:
 
     def __iter__(self):
         return iter(sorted(self.entries.values(), key=lambda e: (e.integration, e.label)))
+
+    @property
+    def google_scopes(self) -> list[str]:
+        """What the user's one Google sign-in asks for: the scopes of every Google entry."""
+        return sorted({s for e in self.entries.values() if e.oauth and e.oauth.provider == "google"
+                       for s in e.oauth.scopes})
 
     @property
     def native_integrations(self) -> set[str]:

@@ -17,7 +17,6 @@ from pydantic import Field
 
 from .. import READ, AccountRuntime, ConnectorContext, hints
 from .config import Account, MailConfig, MailConfigError, MailError, account_from_runtime
-from .gmail import GmailBackend
 from .imap import ImapBackend
 from .parse import addresses, build_draft
 
@@ -31,9 +30,7 @@ PageSize = Annotated[int, Field(ge=1, le=100)]
 
 
 def make_backend(acc: Account, cfg: MailConfig, ctx: ConnectorContext):
-    if acc.backend == "imap":
-        return ImapBackend(acc, cfg.timeout, cfg.max_body_chars)
-    return GmailBackend(acc, cfg.timeout, cfg.max_body_chars, ctx.auth_hint)
+    return ImapBackend(acc, cfg.timeout, cfg.max_body_chars)
 
 
 def build_server(runtimes: list[AccountRuntime], ctx: ConnectorContext) -> FastMCP:
@@ -84,15 +81,13 @@ def build_server(runtimes: list[AccountRuntime], ctx: ConnectorContext) -> FastM
         for name, b in backends.items():
             entry = {"account": name, "label": b.acc.label, "email": b.acc.email,
                      "allows": sorted(b.acc.capabilities), "drafts": b.acc.drafts}
-            if isinstance(b, GmailBackend) and not b.token_present():
-                entry["status"] = f"needs authorisation: {ctx.auth_hint(name)}"
             out.append(entry)
         out += [{"account": name, "status": f"not usable: {why}"} for name, why in broken.items()]
         return {"accounts": out}
 
     @mcp.tool(annotations=READ)
     def list_mailboxes(account: AccountArg = None) -> dict:
-        """Folders (IMAP) or labels (Gmail) of an account."""
+        """Folders of an account."""
         b = pick(account)
         return {"account": b.acc.name, "mailboxes": run(b.mailboxes)}
 
@@ -109,11 +104,10 @@ def build_server(runtimes: list[AccountRuntime], ctx: ConnectorContext) -> FastM
 
     @mcp.tool(annotations=READ)
     def search_emails(query: Annotated[str, Field(description=(
-                          "words to find; IMAP accounts match all words anywhere in the mail, "
-                          "Gmail accounts also take Gmail search syntax (from:, newer_than:7d, ...)"))],
+                          "words to find; all of them must appear somewhere in the mail"))],
                       account: AccountArg = None,
                       mailbox: Annotated[str | None, Field(description=(
-                          "IMAP default INBOX; Gmail default all mail"))] = None,
+                          "folder to search; default INBOX"))] = None,
                       pageSize: PageSize = 25) -> dict:
         """Search one account, newest first."""
         b = pick(account)
@@ -143,12 +137,11 @@ def build_server(runtimes: list[AccountRuntime], ctx: ConnectorContext) -> FastM
     @mcp.tool(annotations=hints(destructive=True))
     def move_email(id: IdArg,
                    to: Annotated[str, Field(description=(
-                       "destination folder (IMAP) or label (Gmail) from list_mailboxes, "
-                       "or 'archive'"))],
+                       "destination folder from list_mailboxes, or 'archive'"))],
                    account: AccountArg = None) -> dict:
-        """Move a mail to another folder or label: file it, archive it, or put it in Trash or
-        Spam (recoverable there; every move is logged). On IMAP accounts the mail gets a new id
-        in the destination; list that mailbox to find it."""
+        """Move a mail to another folder: file it, archive it, or put it in Trash or Spam
+        (recoverable there; every move is logged). The mail gets a new id in the destination;
+        list that mailbox to find it."""
         b = pick(account, "move")
         out = run(b.move, id, to)
         log_action(b.acc.name, "move", id=id, **out)

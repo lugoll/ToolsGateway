@@ -1,4 +1,4 @@
-"""The calendar tools the agent sees, the same for every provider (CalDAV, Google, ICS feeds).
+"""The calendar tools the agent sees, the same for every provider (CalDAV, ICS feeds).
 
 Reading can span all accounts at once ("what is on today"); writing names one
 account (or uses the only one). Every create, update and delete is recorded
@@ -16,7 +16,6 @@ from pydantic import Field
 from .. import READ, AccountRuntime, ConnectorContext, hints
 from .config import CalAccount, CalendarConfigError, account_from_runtime
 from .dav import CaldavBackend
-from .gcal import GoogleCalendarBackend
 from .ics import IcsBackend
 from .model import CalendarError, check_span, default_end, parse_moment, sort_key, window
 
@@ -36,9 +35,7 @@ RangeArg = Annotated[str | None, Field(description="YYYY-MM-DD or YYYY-MM-DDTHH:
 def make_backend(acc: CalAccount, ctx: ConnectorContext):
     if acc.backend == "caldav":
         return CaldavBackend(acc, TIMEOUT)
-    if acc.backend == "ics":
-        return IcsBackend(acc, TIMEOUT)
-    return GoogleCalendarBackend(acc, TIMEOUT, ctx.auth_hint)
+    return IcsBackend(acc, TIMEOUT)
 
 
 def build_server(runtimes: list[AccountRuntime], ctx: ConnectorContext) -> FastMCP:
@@ -111,8 +108,6 @@ def build_server(runtimes: list[AccountRuntime], ctx: ConnectorContext) -> FastM
         for name, b in backends.items():
             entry = {"account": name, "label": b.acc.label, "allows": sorted(b.acc.capabilities),
                      "timezone": b.acc.timezone}
-            if isinstance(b, GoogleCalendarBackend) and not b.token_present():
-                entry["status"] = f"needs authorisation: {ctx.auth_hint(name)}"
             out.append(entry)
         out += [{"account": name, "status": f"not usable: {why}"} for name, why in broken.items()]
         return {"accounts": out}

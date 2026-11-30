@@ -1,10 +1,11 @@
-"""Connecting accounts with OAuth: Google (redirect + callback, or paste-back) and remote MCP servers (redirect + callback)."""
+"""Connecting accounts with OAuth: the user's Google sign-in and remote MCP servers (redirect + callback)."""
 from __future__ import annotations
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.routing import Route
 
+from ...outbound.oauth.google import TOKEN as GOOGLE_TOKEN
 from ...outbound.oauth.google import GoogleAuthError
 from ...outbound.oauth.mcp import McpAuthError
 from ...outbound.remote_mcp import render_headers
@@ -25,68 +26,37 @@ def _owned(request: Request, session, provider: str):
 
 @page()
 async def google_start(request: Request, session):
+    """The user's one Google sign-in, for all of their Google connections."""
     w = web(request)
-    c, entry = _owned(request, session, "google")
     try:
-        url = w.s.google_oauth.start(session.user.id, c.id, c.settings.get("email", ""), entry.oauth.scopes)
+        url = w.s.google_oauth.start(session.user.id, w.s.catalog.google_scopes)
     except GoogleAuthError as exc:
         w.flash(session, str(exc), "error")
-        return w.redirect(f"/connections/{c.id}")
-    if w.s.google_oauth.paste_back:
-        return w.render(request, "oauth_google.html", c=c, url=url)
+        return w.redirect("/account")
     return w.redirect(url)                          # Google comes back to /oauth/google/callback
 
 
-async def _google_connected(w, user, pending, token) -> tuple[bool, str, int | None]:
-    """Store the token of a finished Google sign-in; returns (ok, message, connection id)."""
-    c = w.s.connections.get(pending.connection_id, user_id=user.id)
-    if c is None:
-        return False, "the connection is gone", None
-    w.s.connections.set_secret(c, "oauth_token", token, by=user.name)
-    w.s.audit.record(user.name, "admin", "oauth_connected", integration=c.integration, connection=c.name,
-                     detail={"provider": "google", "scopes": pending.scopes})
-    ok, message = await w.s.registry.test_connection(user, c)
-    return ok, f"Connected. {'Works: ' if ok else 'But the test failed: '}{message}", c.id
-
-
-def _google_failed(w, exc: GoogleAuthError, user_name: str | None) -> None:
-    if user_name:
-        w.s.audit.record(user_name, "admin", "oauth_failed", ok=False,
-                         detail={"provider": "google", "error": str(exc)})
-
-
-@page()
-async def google_finish(request: Request, session):
-    """Paste-back (GATEWAY_GOOGLE_REDIRECT_URI=http://localhost): the pasted redirect address."""
-    w = web(request)
-    data = await form(request)
-    try:
-        pending, token = w.s.google_oauth.finish(session.user.id, data.get("pasted", ""))
-    except GoogleAuthError as exc:
-        _google_failed(w, exc, session.user.name)
-        w.flash(session, str(exc), "error")
-        return w.redirect("/")
-    ok, message, cid = await _google_connected(w, session.user, pending, token)
-    if cid is None:
-        raise HTTPException(404, message)
-    w.flash(session, message, "ok" if ok else "error")
-    return w.redirect(f"/connections/{cid}")
-
-
 async def google_callback(request: Request):
-    """Google's redirect. No session here (see outbound/oauth/google.py): the state identifies the flow."""
+    """Google's redirect. No session here (see outbound/oauth/google.py): the state identifies the attempt."""
     w = web(request)
     try:
         pending, token = w.s.google_oauth.callback(dict(request.query_params))
+        user = w.s.users.get(pending.user_id)
+        if user is None:
+            raise GoogleAuthError("the user is gone")
     except GoogleAuthError as exc:
-        user = w.s.users.get(exc.user_id) if exc.user_id is not None else None
-        _google_failed(w, exc, user.name if user else None)
-        return w.render(request, "oauth_done.html", status=400, ok=False, message=str(exc), cid=None)
-    user = w.s.users.get(pending.user_id)
-    if user is None:
-        return w.render(request, "oauth_done.html", status=400, ok=False, message="the user is gone", cid=None)
-    ok, message, cid = await _google_connected(w, user, pending, token)
-    return w.render(request, "oauth_done.html", status=200 if cid else 400, ok=ok, message=message, cid=cid)
+        failed = w.s.users.get(exc.user_id) if exc.user_id is not None else None
+        if failed:
+            w.s.audit.record(failed.name, "admin", "oauth_failed", ok=False,
+                             detail={"provider": "google", "error": str(exc)})
+        return w.render(request, "oauth_done.html", status=400, ok=False, message=str(exc), target="/account")
+    w.s.secrets.set_user(user.id, GOOGLE_TOKEN, token, by=user.name)
+    signed_in = w.s.google_oauth.signed_in(user.id)
+    w.s.audit.record(user.name, "admin", "oauth_connected",
+                     detail={"provider": "google", "email": signed_in["email"], "scopes": signed_in["scopes"]})
+    w.s.registry.invalidate(user.id)                 # every Google connection picks the sign-in up
+    return w.render(request, "oauth_done.html", ok=True, target="/account",
+                    message=f"Connected with Google as {signed_in['email']}.")
 
 
 @page()
@@ -124,8 +94,7 @@ async def mcp_callback(request: Request):
 
 
 routes = [
-    Route("/oauth/google/start/{cid}", google_start),
-    Route("/oauth/google/finish", google_finish, methods=["POST"]),
+    Route("/oauth/google/start", google_start),
     Route("/oauth/google/callback", google_callback),
     Route("/oauth/mcp/start/{cid}", mcp_start),
     Route("/oauth/mcp/callback", mcp_callback),

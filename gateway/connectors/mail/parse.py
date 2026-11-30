@@ -1,4 +1,4 @@
-"""RFC 5322 messages in and out: shared by the IMAP and Gmail backends.
+"""RFC 5322 messages in and out: used by the IMAP backend.
 
 Everything an LLM reads goes through here: headers are decoded, HTML bodies are
 converted to text, bodies are capped, attachments are described but never

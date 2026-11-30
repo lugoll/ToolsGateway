@@ -74,10 +74,9 @@ async def test_exact_tool_set_nothing_destructive(server):
     names = {t.name for t in await server.list_tools()}
     assert names == set(tools.TOOLS)
     assert not [n for n in names if any(word in n for word in FORBIDDEN)]
-    from gateway.connectors.mail.gmail import GmailBackend
     from gateway.connectors.mail.imap import ImapBackend
-    for cls in (ImapBackend, GmailBackend):          # the real backends have no such method either
-        assert not [m for m in dir(cls) if any(word in m.lower() for word in FORBIDDEN)]
+    # the real backend has no such method either
+    assert not [m for m in dir(ImapBackend) if any(word in m.lower() for word in FORBIDDEN)]
 
 
 async def test_list_passes_gate_arguments(server):

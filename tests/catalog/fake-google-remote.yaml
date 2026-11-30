@@ -1,4 +1,4 @@
-# Test-only: the fake remote MCP server, signed in through the Google paste-back flow
+# Test-only: the fake remote MCP server behind the user's Google sign-in
 # (like gmail-mcp / google-calendar-mcp, whose URL is Google's).
 id: fake-google-remote
 label: Fake Google remote
@@ -8,9 +8,6 @@ fields:
   - name: url
     label: URL
     type: url
-  - name: email
-    label: Google account
-    type: email
 oauth:
   provider: google
   scopes: [openid, https://www.googleapis.com/auth/userinfo.email]

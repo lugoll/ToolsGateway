@@ -30,7 +30,7 @@ from pydantic import ValidationError
 from ..auth.users import User, Users
 from ..catalog import Catalog
 from ..connectors import AccountRuntime, ConnectorContext, load_connector
-from ..outbound.oauth.google import GoogleAuthError, GoogleBearerAuth, GoogleOAuth, authorized_user_info
+from ..outbound.oauth.google import GoogleBearerAuth, GoogleOAuth
 from ..outbound.oauth.mcp import McpOAuth
 from ..outbound.remote_mcp import build_proxy, render_headers
 from ..storage.audit import AuditLog
@@ -337,16 +337,17 @@ class Registry:
         except CryptoError as exc:
             raise RuntimeError(f"secrets of '{c.name}' cannot be decrypted: {exc}") from None
 
-    def _google_token(self, stored: str) -> str | None:
-        """The stored refresh token plus the instance's current Google client;
-        None (= needs authorisation) while the admin has not set the client up."""
-        if self.google_oauth is None:
-            return None
-        try:
-            client_id, client_secret = self.google_oauth.client()
-        except GoogleAuthError:
-            return None
-        return authorized_user_info(stored, client_id, client_secret)
+    def _google_auth(self, user: User, scopes: list[str]) -> tuple[GoogleBearerAuth | None, str | None]:
+        """The user's one Google sign-in for a Google connection, or why there is none."""
+        where = f"{self.public_url}/account" if self.public_url else "your account page"
+        info = self.google_oauth.token_info(user.id) if self.google_oauth else None
+        if info is None:
+            return None, f"not authorised yet: set up and connect Google on {where}"
+        missing = set(scopes) - set(self.google_oauth.signed_in(user.id)["scopes"])
+        if missing:
+            return None, (f"your Google sign-in does not allow {', '.join(sorted(missing))}: connect Google "
+                          f"again on {where} and allow every requested access")
+        return GoogleBearerAuth(info), None
 
     def _build_native(self, user: User, integ: Integration) -> None:
         connector = load_connector(integ.name)
@@ -356,22 +357,16 @@ class Registry:
             if entry is None:
                 log.error("%s/%s: catalog entry %s is gone", user.name, c.name, c.catalog_id)
                 continue
-            secrets = self._secrets(c)
-            if entry.oauth and entry.oauth.provider == "google" and "oauth_token" in secrets:
-                secrets["oauth_token"] = self._google_token(secrets["oauth_token"])
             accounts.append(AccountRuntime(
                 name=c.name, label=c.label, backend=entry.backend, values={**entry.settings, **c.settings},
-                secrets={k: v for k, v in secrets.items() if v is not None},
-                capabilities=self.connections.effective_capabilities(c),
-                save_secret=lambda name, value, c=c: self.connections.secrets.set(c.id, name, value, "gateway")))
+                secrets=self._secrets(c), capabilities=self.connections.effective_capabilities(c)))
         if not accounts:
             integ.reason = "no usable account"
             return
         ctx = ConnectorContext(
             user=user.name, integration=integ.name, log=logging.getLogger(f"gateway.{user.name}.{integ.name}"),
             record_change=lambda account, action, fields: self.audit.record(
-                user.name, "change", action, integration=integ.name, connection=account, detail=fields),
-            auth_hint=self.auth_hint)
+                user.name, "change", action, integration=integ.name, connection=account, detail=fields))
         server = connector.build(accounts, ctx)
         server.add_middleware(AuditMiddleware(self.audit, user.name, integ.name))
         integ.server = server
@@ -387,12 +382,10 @@ class Registry:
         url = entry.url or values.get("url")
         auth = None
         if entry.oauth is not None and entry.oauth.provider == "google":
-            # Google's own MCP servers: the instance's Google client and the paste-back sign-in.
-            info = self._google_token(secrets["oauth_token"]) if "oauth_token" in secrets else None
-            if info is None:
-                integ.reason = f"not authorised yet: {self.auth_hint(c.name)}"
+            # Google's own MCP servers: the user's client and their one Google sign-in.
+            auth, integ.reason = self._google_auth(user, entry.oauth.scopes)
+            if auth is None:
                 return
-            auth = GoogleBearerAuth(info)
         elif entry.oauth is not None:
             if self.mcp_oauth is None:
                 integ.reason = "OAuth for remote servers is not configured"

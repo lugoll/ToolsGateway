@@ -79,14 +79,6 @@ class Settings:
     host: str = "0.0.0.0"
     port: int = 3050
     log_level: str = "INFO"
-    google_redirect_uri: str = ""            # "" = <public_url>/oauth/google/callback
-
-    @property
-    def google_redirect(self) -> str:
-        """Where Google sends the browser back: the gateway's callback, or http://localhost
-        for the paste-back step (a Desktop client on a gateway the browser cannot reach)."""
-        return self.google_redirect_uri or f"{self.public_url}/oauth/google/callback"
-
     @property
     def db_path(self) -> Path:
         return self.data_dir / "gateway.db"
@@ -111,5 +103,4 @@ class Settings:
             host=env.get("GATEWAY_HOST") or "0.0.0.0",
             port=_int(env, "GATEWAY_PORT", 3050),
             log_level=(env.get("GATEWAY_LOG_LEVEL") or "INFO").upper(),
-            google_redirect_uri=(env.get("GATEWAY_GOOGLE_REDIRECT_URI") or "").rstrip("/"),
         )

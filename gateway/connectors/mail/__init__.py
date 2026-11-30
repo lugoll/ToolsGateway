@@ -1,4 +1,4 @@
-"""Native mail connector: IMAP and Gmail-API mailboxes as one tool set.
+"""Native mail connector: IMAP mailboxes as one tool set.
 Read, mark, move, draft; never send or delete."""
 from __future__ import annotations
 

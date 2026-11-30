@@ -3,7 +3,7 @@
 A connector is a package in this directory that exposes
 
     INTEGRATION: str              the path segment, /mcp/<user>/<INTEGRATION>
-    BACKENDS: set[str]            provider protocols it speaks (imap, gmail, ...)
+    BACKENDS: set[str]            provider protocols it speaks (imap, caldav, ...)
     CAPABILITIES: tuple[str, ...] what an account may allow (read, move, ...)
     BACKEND_CAPABILITIES: dict    optional: {backend: capabilities} for backends that can do less
     CHECK: (tool, key)            "Test connection" calls tool(account=...) and counts result[key]
@@ -21,7 +21,7 @@ from __future__ import annotations
 import importlib
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from types import ModuleType
 
 from mcp.types import ToolAnnotations
@@ -39,9 +39,8 @@ class AccountRuntime:
     label: str
     backend: str
     values: dict                      # catalog settings + the user's field values
-    secrets: dict[str, str]           # decrypted secret fields (password, oauth_token, ...)
+    secrets: dict[str, str]           # decrypted secret fields (password, url, ...)
     capabilities: set[str]
-    save_secret: Callable[[str, str], None] = field(default=lambda name, value: None, repr=False)
 
     def __repr__(self) -> str:        # never print secrets
         return f"AccountRuntime({self.name!r}, backend={self.backend!r})"
@@ -54,8 +53,6 @@ class ConnectorContext:
     log: logging.Logger
     # (account, action, fields): one entry per change a tool made
     record_change: Callable[[str, str, dict], None] = lambda account, action, fields: None
-    # (account) -> where the user fixes a missing authorisation, shown to the agent
-    auth_hint: Callable[[str], str] = lambda account: "connect the account in the gateway's web UI"
 
 
 def hints(*, read_only: bool = False, destructive: bool = False, idempotent: bool = False) -> ToolAnnotations:

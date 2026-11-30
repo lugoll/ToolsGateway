@@ -31,7 +31,6 @@ def world(services, remote, monkeypatch):
                          {"token": "upstream-secret"}, by="lukas")
     s.connections.create(lukas.id, cat.get("icloud-mail"), "icloud", "iCloud", {"email": "l@icloud.com"},
                          {"password": "app-pw"}, by="lukas")
-    s.connections.create(lukas.id, cat.get("gmail"), "gmail", "Gmail", {"email": "l@gmail.com"}, {}, by="lukas")
     lukas_token, _ = s.tokens.create(lukas.id, "hermes")
     masha_token, _ = s.tokens.create(masha.id, "laptop")
     return {"lukas": lukas, "masha": masha, "lukas_token": lukas_token, "masha_token": masha_token}
@@ -92,7 +91,7 @@ def test_meta_tools(services, world, serve):
     names, result = asyncio.run(mcp_client_call(f"{base}/mcp/lukas", lk, "list_integrations"))
     assert names == ["call_tool", "describe_tool", "list_integrations", "search_tools"]
     listed = {i["integration"]: i for i in result.structured_content["integrations"]}
-    assert listed["mail"]["accounts"] == ["gmail", "icloud"] and listed["tasks"]["status"] == "ok"
+    assert listed["mail"]["accounts"] == ["icloud"] and listed["tasks"]["status"] == "ok"
 
     _, result = asyncio.run(mcp_client_call(f"{base}/mcp/lukas", lk, "search_tools", {"query": "draft mail"}))
     hits = result.structured_content["tools"]
@@ -112,7 +111,7 @@ def test_meta_tools(services, world, serve):
     _, result = asyncio.run(mcp_client_call(f"{base}/mcp/lukas", lk, "call_tool",
                                             {"integration": "mail", "tool": "list_accounts"}))
     accounts = {a["account"]: a for a in result.structured_content["accounts"]}
-    assert "needs authorisation" in accounts["gmail"]["status"]       # no Google token yet
+    assert set(accounts) == {"icloud"} and "status" not in accounts["icloud"]
 
 
 def test_rest_status_and_audit(services, world, serve):

@@ -14,9 +14,11 @@
   <div class="row">
     <form method="post" action="/connections/{{ c.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Test connection</button></form>
     <form method="post" action="/connections/{{ c.id }}/enable"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">{{ "Disable" if c.enabled else "Enable" }}</button></form>
-    {% if entry and entry.oauth %}<a class="button" href="/oauth/{{ entry.oauth.provider }}/start/{{ c.id }}">{{ "Reconnect" if "oauth_token" in secrets else "Connect" }} with {{ "Google" if entry.oauth.provider == "google" else "the server" }}</a>{% endif %}
+    {% if entry and entry.oauth and entry.oauth.provider == "mcp" %}<a class="button" href="/oauth/mcp/start/{{ c.id }}">{{ "Reconnect" if "oauth_token" in secrets else "Connect" }} with the server</a>{% endif %}
   </div>
-  {% if entry and entry.oauth %}<p class="muted">{% if "oauth_token" in secrets %}Authorised {{ secrets.oauth_token.updated[:10] }}.{% else %}Not authorised yet.{% endif %}</p>{% endif %}
+  {% if entry and entry.oauth and entry.oauth.provider == "mcp" %}<p class="muted">{% if "oauth_token" in secrets %}Authorised {{ secrets.oauth_token.updated[:10] }}.{% else %}Not authorised yet.{% endif %}</p>{% endif %}
+  {% if entry and entry.oauth and entry.oauth.provider == "google" %}<p class="muted">Uses your Google sign-in:
+    <a href="/account#google">Account → Google</a>.</p>{% endif %}
 </section>
 
 {% if entry %}

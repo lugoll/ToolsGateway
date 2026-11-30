@@ -1,1 +1,1 @@
-"""Upstream OAuth: the gateway as OAuth client of Google (Gmail, Calendar) and of remote MCP servers."""
+"""Upstream OAuth: the gateway as OAuth client of Google (per user, for its MCP servers) and of remote MCP servers."""

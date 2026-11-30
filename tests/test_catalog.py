@@ -7,7 +7,7 @@ from gateway.settings import REPO_CATALOG
 
 def test_shipped_catalog_loads():
     cat = catalog.load(REPO_CATALOG)
-    assert {"icloud-mail", "gmail", "remote-mcp"} <= set(cat.entries)
+    assert {"icloud-mail", "gmail-mcp", "google-calendar-mcp", "remote-mcp"} <= set(cat.entries)
     assert "mail" in cat.native_integrations
     assert [f.name for f in cat.get("icloud-mail").secret_fields] == ["password"]
     assert [f.name for f in cat.get("ics-subscription").secret_fields] == ["url"]   # links carry tokens

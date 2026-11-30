@@ -4,9 +4,10 @@ A standalone, multi-user MCP gateway (extracted from `../Scotty2`, history
 kept). An admin creates users; each user connects accounts in a small web UI
 and gets `/mcp/<user>` (meta tools) and `/mcp/<user>/<integration>` (plain
 tools) behind their own bearer tokens. Two kinds of connection: native
-connectors (`mail`: IMAP + Gmail API, `calendar`: CalDAV + Google Calendar API;
-all accounts of one kind are one tool set) and remote MCP servers proxied over
-streamable HTTP. Python only, no child processes. Full reference: `README.md`.
+connectors (`mail`: IMAP, `calendar`: CalDAV + ICS feeds; all accounts of one
+kind are one tool set) and remote MCP servers proxied over streamable HTTP
+(Todoist; Google's Gmail and Calendar servers, signed in once per user with
+the user's own Google client). Python only, no child processes. Full reference: `README.md`.
 
 ## Layout
 

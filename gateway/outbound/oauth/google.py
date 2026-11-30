@@ -1,23 +1,23 @@
-"""Connecting a Gmail or Google Calendar account: OAuth with the instance's Google client.
+"""Google for one user: their own OAuth client and one sign-in for all their Google connections.
 
-  1. "Connect with Google" sends the browser to Google's consent page (PKCE,
-     login_hint, offline access, a one-time `state`)
-  2. Google sends it back to the redirect URI with a code:
-     - <GATEWAY_PUBLIC_URL>/oauth/google/callback (default; a "Web application"
-       client, e.g. from Google's quick setup for personal use, with that URI
-       registered): the gateway exchanges the code right away. The browser comes
-       from Google, so the SameSite=Strict session cookie is not sent; the
-       unguessable `state`, bound to the user who started, identifies the flow.
-     - http://localhost (GATEWAY_GOOGLE_REDIRECT_URI, a "Desktop app" client on a
-       gateway Google cannot redirect to): that page does not load; the user
-       pastes its address into the UI (paste-back), which exchanges the code.
+Google's quick setup for personal use creates an OAuth client that works only
+for its owner's account, so every user brings their own (account page, user
+secrets `google_client_id` / `google_client_secret`). "Connect with Google"
+asks once for the scopes of every Google catalog entry (remote entries with
+`oauth.provider: google`, i.e. Google's MCP servers) plus openid + email. The
+result is the user secret `google_token`: {"refresh_token", "scopes", "email"}.
+A Google connection runs when its entry's scopes were granted; the client id
+and secret are combined with the token when it is built (token_info), so a new
+client secret does not end the sign-in.
 
-Before the token is saved the gateway checks that Google granted exactly the
-catalog's scopes, returned a refresh token, and that the signed-in account is
-the configured address. Stored per connection (encrypted secret `oauth_token`):
-{"refresh_token", "scopes", "email"}. The client id and secret are combined
-with it when the connection is built (authorized_user_info), so rotating the
-client secret does not invalidate the accounts.
+  1. start(): Google's consent page (PKCE, offline access, a one-time `state`)
+  2. Google sends the browser to <GATEWAY_PUBLIC_URL>/oauth/google/callback.
+     The browser comes from Google, so the SameSite=Strict session cookie is not
+     sent; the unguessable `state`, bound to the user who started, identifies
+     the attempt (once).
+  3. callback(): exchanges the code. Saved only if Google granted no more than
+     was asked (a user may untick a box; the connections needing it then say
+     so), returned a refresh token, and named the account in the id_token.
 """
 from __future__ import annotations
 
@@ -28,21 +28,25 @@ import json
 import secrets
 import time
 from dataclasses import dataclass, field
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlencode
 
 import httpx2
 import requests
 
-from ...connectors.http import without_http3
+from ..http import without_http3
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
-REDIRECT_URI = "http://localhost"
+CALLBACK_PATH = "/oauth/google/callback"
+DOCS_URL = "https://developers.google.com/workspace/guides/configure-mcp-servers#quick-setup"
 PENDING_TTL = 15 * 60
 TIMEOUT = 20
 
-GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
-CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+CLIENT_ID = "google_client_id"
+CLIENT_SECRET = "google_client_secret"
+TOKEN = "google_token"
+# The address of the signed-in account, from the id_token: no REST call needed.
+IDENTITY_SCOPES = ("openid", "https://www.googleapis.com/auth/userinfo.email")
 
 
 class GoogleAuthError(RuntimeError):
@@ -56,17 +60,14 @@ class GoogleAuthError(RuntimeError):
 @dataclass
 class Pending:
     user_id: int
-    connection_id: int
-    email: str
     scopes: list[str]
     verifier: str
     created: float = field(default_factory=time.monotonic)
 
 
 def _id_token_email(id_token: str | None) -> str | None:
-    """The verified address from the OpenID id_token (scopes openid + email). It came
-    straight from Google's token endpoint over TLS, so its signature need not be checked
-    (OpenID Connect Core 3.1.3.7). Used by the MCP entries: no REST call needed."""
+    """The verified address from the OpenID id_token. It came straight from Google's
+    token endpoint over TLS, so its signature need not be checked (OpenID Connect Core 3.1.3.7)."""
     if not id_token or id_token.count(".") != 2:
         return None
     payload = id_token.split(".")[1]
@@ -77,134 +78,108 @@ def _id_token_email(id_token: str | None) -> str | None:
     return claims.get("email") if claims.get("email_verified") else None
 
 
-def _same_address(a: str, b: str) -> bool:
-    """Case-insensitive; googlemail.com and gmail.com are the same mailbox."""
-    def norm(addr: str) -> str:
-        local, _, domain = addr.strip().lower().rpartition("@")
-        return f"{local}@{'gmail.com' if domain == 'googlemail.com' else domain}"
-    return norm(a) == norm(b)
-
-
-def authorized_user_info(stored: str, client_id: str, client_secret: str) -> str:
-    """The JSON google-auth's Credentials.from_authorized_user_info expects."""
-    data = json.loads(stored)
-    return json.dumps({"type": "authorized_user", "client_id": client_id, "client_secret": client_secret,
-                       "refresh_token": data["refresh_token"], "scopes": data.get("scopes"),
-                       "token_uri": TOKEN_URL})
-
-
 class GoogleOAuth:
-    def __init__(self, secrets_store, redirect_uri: str = REDIRECT_URI):
+    def __init__(self, secrets_store, public_url: str):
         self.secrets = secrets_store
-        self.redirect_uri = redirect_uri
+        self.redirect_uri = f"{public_url}{CALLBACK_PATH}"
+        self.origin = public_url
         self._pending: dict[str, Pending] = {}
 
-    @property
-    def paste_back(self) -> bool:
-        """True when Google redirects to an address that does not reach the gateway."""
-        return not self.redirect_uri.endswith("/oauth/google/callback")
-
-    def client(self) -> tuple[str, str]:
-        cid = self.secrets.get_instance("google_client_id")
-        secret = self.secrets.get_instance("google_client_secret")
+    # ------------------------------------------------------------ per user
+    def client(self, user_id: int) -> tuple[str, str]:
+        cid = self.secrets.get_user(user_id, CLIENT_ID)
+        secret = self.secrets.get_user(user_id, CLIENT_SECRET)
         if not cid or not secret:
-            raise GoogleAuthError("the admin has not set up the Google OAuth client yet (Settings)")
+            raise GoogleAuthError("set up your Google OAuth client first (Account → Google)", user_id)
         return cid, secret
 
+    def signed_in(self, user_id: int) -> dict | None:
+        """The stored sign-in without its refresh token: {"scopes", "email"}, or None."""
+        raw = self.secrets.get_user(user_id, TOKEN)
+        if not raw:
+            return None
+        data = json.loads(raw)
+        return {"scopes": data.get("scopes", []), "email": data.get("email", "")}
+
+    def token_info(self, user_id: int) -> str | None:
+        """The JSON google-auth's Credentials.from_authorized_user_info expects: the user's
+        sign-in plus their current client. None while either is missing."""
+        raw = self.secrets.get_user(user_id, TOKEN)
+        try:
+            client_id, client_secret = self.client(user_id)
+        except GoogleAuthError:
+            return None
+        if not raw:
+            return None
+        data = json.loads(raw)
+        return json.dumps({"type": "authorized_user", "client_id": client_id, "client_secret": client_secret,
+                           "refresh_token": data["refresh_token"], "scopes": data.get("scopes"),
+                           "token_uri": TOKEN_URL})
+
+    # ---------------------------------------------------------------- flow
     def _expire(self) -> None:
         now = time.monotonic()
         self._pending = {k: p for k, p in self._pending.items() if now - p.created < PENDING_TTL}
 
-    def start(self, user_id: int, connection_id: int, email: str, scopes: list[str]) -> str:
-        """The consent URL for this connection."""
-        client_id, _ = self.client()
+    def start(self, user_id: int, scopes: list[str]) -> str:
+        """The consent URL asking for `scopes` (plus the identity scopes)."""
+        client_id, _ = self.client(user_id)
         self._expire()
+        wanted = sorted(set(scopes) | set(IDENTITY_SCOPES))
         state = secrets.token_urlsafe(24)
         verifier = secrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-        self._pending[state] = Pending(user_id, connection_id, email, list(scopes), verifier)
+        self._pending[state] = Pending(user_id, wanted, verifier)
         params = {"client_id": client_id, "redirect_uri": self.redirect_uri, "response_type": "code",
-                  "scope": " ".join(scopes), "access_type": "offline", "prompt": "consent",
+                  "scope": " ".join(wanted), "access_type": "offline", "prompt": "consent",
                   "state": state, "code_challenge": challenge, "code_challenge_method": "S256"}
-        if email:
-            params["login_hint"] = email
         return f"{AUTH_URL}?{urlencode(params)}"
 
-    def finish(self, user_id: int, pasted: str) -> tuple[Pending, str]:
-        """Paste-back: exchange the code from the pasted redirect address; returns (pending, stored token JSON)."""
-        query = {k: v[0] for k, v in parse_qs(urlsplit(pasted.strip()).query).items()}
-        return self._complete(query, user_id)
-
     def callback(self, query: dict[str, str]) -> tuple[Pending, str]:
-        """Google's redirect to /oauth/google/callback (no session: the state identifies the flow)."""
-        return self._complete(query, None)
-
-    def _complete(self, query: dict[str, str], user_id: int | None) -> tuple[Pending, str]:
+        """Google's redirect; returns (pending, the token JSON to store as the user's `google_token`)."""
         state = query.get("state", "")
         self._expire()
-        pending = self._pending.get(state) if state else None
-        if pending is None or (user_id is not None and pending.user_id != user_id):
+        pending = self._pending.pop(state, None) if state else None   # one attempt per state
+        if pending is None:
             if query.get("error"):
-                raise GoogleAuthError(f"Google refused: {query['error']}", user_id)
-            raise GoogleAuthError("this address does not belong to a running connection attempt; start again",
-                                  user_id)
-        del self._pending[state]                        # one attempt per state, whatever happens next
+                raise GoogleAuthError(f"Google refused: {query['error']}")
+            raise GoogleAuthError("this sign-in is unknown or expired; start again from your account page")
         try:
-            return self._exchange(query, pending)
+            return pending, self._exchange(query, pending)
         except GoogleAuthError as exc:
             exc.user_id = pending.user_id
             raise
 
-    def _exchange(self, query: dict[str, str], pending: Pending) -> tuple[Pending, str]:
+    def _exchange(self, query: dict[str, str], pending: Pending) -> str:
         if query.get("error"):
             raise GoogleAuthError(f"Google refused: {query['error']}")
-        code = query.get("code", "")
-        if not code:
-            raise GoogleAuthError("no code in the address; paste the whole address from the browser's address bar")
-        client_id, client_secret = self.client()
+        if not query.get("code"):
+            raise GoogleAuthError("Google sent no code; start again")
+        client_id, client_secret = self.client(pending.user_id)
         try:
             resp = requests.post(TOKEN_URL, timeout=TIMEOUT, data={
-                "code": code, "client_id": client_id, "client_secret": client_secret,
-                "redirect_uri": self.redirect_uri, "grant_type": "authorization_code", "code_verifier": pending.verifier})
+                "code": query["code"], "client_id": client_id, "client_secret": client_secret,
+                "redirect_uri": self.redirect_uri, "grant_type": "authorization_code",
+                "code_verifier": pending.verifier})
         except requests.RequestException as exc:
             raise GoogleAuthError(f"Google unreachable: {exc}") from None
         body = resp.json() if resp.content else {}
         if resp.status_code != 200:
             raise GoogleAuthError(f"Google refused the code: {body.get('error_description') or body.get('error')}")
         granted = set(body.get("scope", "").split())
-        if granted != set(pending.scopes):
-            raise GoogleAuthError(f"refusing to save: Google granted {sorted(granted)}, expected exactly "
-                                  f"{sorted(pending.scopes)} (tick every box on the consent page)")
+        if granted - set(pending.scopes):
+            raise GoogleAuthError(f"refusing to save: Google granted more than asked: "
+                                  f"{sorted(granted - set(pending.scopes))}")
+        if not set(IDENTITY_SCOPES) <= granted:
+            raise GoogleAuthError("refusing to save: allow access to your email address, so the gateway "
+                                  "can tell which account signed in")
         if not body.get("refresh_token"):
             raise GoogleAuthError("refusing to save: no refresh token (remove the app's access in "
                                   "myaccount.google.com → Security → Third-party access, then retry)")
-        signed_in = _id_token_email(body.get("id_token")) or self._account_of(body["access_token"], granted)
-        if not signed_in:
-            raise GoogleAuthError("refusing to save: could not check which account signed in; try again")
-        if pending.email and not _same_address(signed_in, pending.email):
-            raise GoogleAuthError(f"refusing to save: signed in as {signed_in}, but the connection is "
-                                  f"for {pending.email}")
-        return pending, json.dumps({"refresh_token": body["refresh_token"], "scopes": sorted(granted),
-                                    "email": signed_in or pending.email})
-
-    @staticmethod
-    def _account_of(access_token: str, scopes: set[str]) -> str | None:
-        """Which mailbox / calendar owner the token belongs to (from the API the scope opens)."""
-        headers = {"Authorization": f"Bearer {access_token}"}
-        try:
-            if GMAIL_SCOPE in scopes:
-                r = requests.get("https://gmail.googleapis.com/gmail/v1/users/me/profile", headers=headers,
-                                 timeout=TIMEOUT)
-                return r.json().get("emailAddress") if r.ok else None
-            if CALENDAR_SCOPE in scopes:
-                # calendarList (calendarlist.readonly), not calendars/primary: calendar.events does not
-                # cover calendar metadata, so that one answers 403. The primary calendar's id is the address.
-                r = requests.get("https://www.googleapis.com/calendar/v3/users/me/calendarList/primary",
-                                 headers=headers, timeout=TIMEOUT)
-                return r.json().get("id") if r.ok else None
-        except requests.RequestException:
-            return None
-        return None
+        email = _id_token_email(body.get("id_token"))
+        if not email:
+            raise GoogleAuthError("refusing to save: Google did not say which account signed in; try again")
+        return json.dumps({"refresh_token": body["refresh_token"], "scopes": sorted(granted), "email": email})
 
 
 class GoogleBearerAuth(httpx2.Auth):
@@ -226,7 +201,8 @@ class GoogleBearerAuth(httpx2.Auth):
             try:
                 await asyncio.to_thread(self.creds.refresh, Request(session=without_http3(requests.Session())))
             except RefreshError as exc:
-                raise GoogleAuthError(f"Google refused the stored sign-in ({exc}); connect it again") from None
+                raise GoogleAuthError(f"Google refused the stored sign-in ({exc}); connect Google again "
+                                      f"on your account page") from None
 
     async def async_auth_flow(self, request):
         await self._refresh()

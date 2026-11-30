@@ -1,4 +1,4 @@
-"""TCP only for long-lived `requests` sessions (shared by the connectors).
+"""TCP only for long-lived `requests` sessions.
 
 niquests (needed by caldav) brings urllib3-future, which takes over the
 `urllib3` package, so `requests` runs on it too. A session then switches to

@@ -25,9 +25,6 @@ fields:                    # asked in the UI
   - {name: password, label: App-specific password, type: secret, help: "appleid.apple.com → …"}
 capabilities:
   default: [read, mark_read, draft, move]   # what the agent may do; the user can change it
-oauth:                     # optional: connected with "Connect with Google"
-  provider: google
-  scopes: [https://www.googleapis.com/auth/gmail.modify]
 ```
 
 All of a user's connections with the same `integration` are the accounts of one
@@ -47,7 +44,7 @@ url: https://ai.todoist.net/mcp   # or a field named `url`
 headers:                   # optional; {name} is replaced by a field value
   Authorization: "Bearer {token}"
 oauth:                     # optional: MCP authorization (discovery, client registration, PKCE)
-  provider: mcp
+  provider: mcp            # or `google`: the user's one Google sign-in must allow `scopes`
   scopes: []
 tools:
   deny: ["delete*"]        # off by default, the user may switch them on

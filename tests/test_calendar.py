@@ -1,4 +1,4 @@
-"""The calendar connector: CalDAV against a real Radicale server, Google against a fake session."""
+"""The calendar connector: CalDAV against a real Radicale server, ICS feeds against a local server."""
 import json
 import threading
 from datetime import date, datetime, timedelta, timezone
@@ -12,7 +12,6 @@ from conftest import free_port
 from gateway.connectors import AccountRuntime, ConnectorContext
 from gateway.connectors.calendar import build, tools
 from gateway.connectors.calendar.config import CalAccount
-from gateway.connectors.calendar.gcal import GoogleCalendarBackend
 from gateway.connectors.calendar.model import CalendarError, Moment
 
 
@@ -80,7 +79,7 @@ async def call(server, tool, **args):
 async def test_exact_tool_set():
     server = server_for([], [])
     assert {t.name for t in await server.list_tools()} == set(tools.TOOLS)
-    for cls in (tools.CaldavBackend, GoogleCalendarBackend, tools.IcsBackend):     # nothing that invites
+    for cls in (tools.CaldavBackend, tools.IcsBackend):     # nothing that invites
         assert not [m for m in dir(cls) if any(w in m.lower() for w in ("invite", "attendee", "send"))]
 
 
@@ -181,87 +180,6 @@ async def test_caldav_wrong_password_is_one_failed_account(dav_user, changes, mo
     accounts = {a["account"]: a for a in (await call(server, "list_accounts"))["accounts"]}
     assert accounts["nopw"]["status"] == "not usable: account nopw: no password set"
     assert "unknown time zone 'Mars/Olympus'" in accounts["mars"]["status"]
-
-
-# ------------------------------------------------------------------ Google
-class Resp:
-    def __init__(self, status, body):
-        self.status_code, self._body = status, body
-        self.content = json.dumps(body).encode() if body is not None else b""
-        self.text = self.content.decode()
-
-    def json(self):
-        return self._body
-
-
-class FakeGoogle:
-    def __init__(self):
-        self.calls = []
-        self.event = {"id": "e1", "summary": "Lunch", "start": {"dateTime": "2026-10-21T12:00:00+02:00"},
-                      "end": {"dateTime": "2026-10-21T13:00:00+02:00"}, "status": "confirmed"}
-
-    def request(self, method, url, timeout=None, params=None, json=None):
-        path = url.split("/calendar/v3", 1)[1]
-        self.calls.append((method, path, params, json))
-        if path == "/users/me/calendarList":
-            return Resp(200, {"items": [{"id": "me@gmail.com", "summary": "Me", "primary": True, "accessRole": "owner"},
-                                        {"id": "family#x@group", "summary": "Family", "accessRole": "reader"}]})
-        if path.endswith("/events") and method == "GET":
-            return Resp(200, {"items": [self.event]})
-        if path.endswith("/events") and method == "POST":
-            return Resp(200, {"id": "new1", **json})
-        if path.endswith("/events/e1") and method == "GET":
-            return Resp(200, self.event)
-        if path.endswith("/events/e1") and method == "PATCH":
-            return Resp(200, {**self.event, **json})
-        if path.endswith("/events/e1") and method == "DELETE":
-            return Resp(204, None)
-        if path.endswith("/events/gone"):
-            return Resp(404, {"error": {"message": "Not Found"}})
-        raise AssertionError(path)
-
-
-@pytest.fixture
-def google():
-    acc = CalAccount(name="g", backend="google", label="Google", capabilities={"read", "write", "delete"},
-                     timezone="Europe/Berlin", token="{}")
-    b = GoogleCalendarBackend(acc, 10)
-    b._session = FakeGoogle()
-    return b
-
-
-def test_google_reads_and_never_notifies(google):
-    lo = datetime(2026, 10, 21, tzinfo=timezone.utc)
-    events = google.events(lo, lo + timedelta(days=1), None)
-    assert len(events) == 2 and events[0]["id"] == "me@gmail.com|e1"       # one per calendar
-    list_call = google._session.calls[1]
-    assert list_call[2]["singleEvents"] == "true" and list_call[2]["timeMin"] == lo.isoformat()
-    created = google.create(None, "Dentist", Moment(date(2026, 10, 24)), Moment(date(2026, 10, 25)), None, None)
-    method, path, params, body = google._session.calls[-1]
-    assert path == "/calendars/me%40gmail.com/events" and params == {"sendUpdates": "none"}
-    assert created["id"] == "me@gmail.com|new1"                             # same id as list_events gives
-    assert body == {"summary": "Dentist", "start": {"date": "2026-10-24"}, "end": {"date": "2026-10-25"}}
-    assert created["all_day"] and "attendees" not in body
-    updated = google.update("me@gmail.com|e1", {"start": Moment(datetime(2026, 10, 21, 14, 0, tzinfo=timezone.utc))})
-    assert google._session.calls[-1][2] == {"sendUpdates": "none"}
-    assert updated["end"] == "2026-10-21T15:00:00+00:00"                     # duration kept
-    google.delete("me@gmail.com|e1")
-    assert google._session.calls[-1][:3] == ("DELETE", "/calendars/me%40gmail.com/events/e1", {"sendUpdates": "none"})
-
-
-def test_google_refuses_guests_and_recurring(google):
-    google._session.event = {**google._session.event, "attendees": [{"email": "x@y.org"}]}
-    with pytest.raises(CalendarError, match="has guests"):
-        google.delete("primary|e1")
-    google._session.event = {**google._session.event, "attendees": [], "recurringEventId": "r1"}
-    with pytest.raises(CalendarError, match="recurring"):
-        google.update("primary|e1", {"summary": "x"})
-    with pytest.raises(CalendarError, match="not found"):
-        google.get("primary|gone")
-    google._session.event = {**google._session.event, "recurringEventId": None}
-    assert google.get("primary|e1")["id"] == "me@gmail.com|e1"               # older ids keep working, canonical out
-    with pytest.raises(CalendarError, match="not an event id"):
-        google.get("nonsense")
 
 
 # ------------------------------------------------------------------ ICS feeds
@@ -411,14 +329,3 @@ def test_ics_feed_url():
     for bad in ("file:///etc/passwd", "ftp://example.org/a.ics", "example.org/a.ics", "https://"):
         with pytest.raises(CalendarError):
             feed_url(bad)
-
-
-def test_google_sessions_never_use_http3():
-    """urllib3-future (via niquests) would switch kept sessions to QUIC after Alt-Svc; it fails from a container."""
-    import requests
-    from gateway.connectors.http import HttpVersion, without_http3
-    s = without_http3(requests.Session())
-    if HttpVersion is None:
-        return
-    pm = s.get_adapter("https://www.googleapis.com/").poolmanager
-    assert HttpVersion.h3 in pm.connection_pool_kw["disabled_svn"]

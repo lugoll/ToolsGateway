@@ -44,15 +44,17 @@ def test_rotation(settings):
     user = s.users.create("lukas", "lukas-password-1")
     c = s.connections.create(user.id, s.catalog.get("icloud-mail"), "icloud", "", {"email": "a@icloud.com"},
                              {"password": "pw-1"}, by="lukas")
-    s.secrets.set_instance("google_client_secret", "gcs", by="admin")
+    s.secrets.set_user(user.id, "google_client_secret", "gcs", by="lukas")
+    s.secrets.set_instance("example", "instance-value", by="admin")
     s.db.close()
     rotated = dataclasses.replace(settings, master_key=OTHER, master_key_old=settings.master_key)
     s = Services.open(rotated)
-    assert s.secrets.rotate() == 2
+    assert s.secrets.rotate() == 3
     s.db.close()
     s = Services.open(dataclasses.replace(rotated, master_key_old=None))     # old key gone
     assert s.secrets.get(c.id, "password") == "pw-1"
-    assert s.secrets.get_instance("google_client_secret") == "gcs"
+    assert s.secrets.get_user(user.id, "google_client_secret") == "gcs"
+    assert s.secrets.get_instance("example") == "instance-value"
 
 
 def test_connections_validate_and_keep_secrets_write_only(services):

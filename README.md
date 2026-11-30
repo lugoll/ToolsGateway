@@ -14,11 +14,11 @@ Two kinds of connection:
 - **Native connectors** (Python, in `gateway/connectors/`), for integrations
   without a usable upstream server. All accounts of one kind form one tool
   set, and the connector speaks each provider's protocol:
-  - `mail`: IMAP (iCloud, t-online, any) and the Gmail API
-  - `calendar`: CalDAV (iCloud, any), the Google Calendar API and subscribed
-    ICS feeds (`webcal://`, read only)
-- **Remote MCP servers** (Todoist's hosted server, anything speaking
-  streamable HTTP) are proxied as they are. Static headers or MCP OAuth are
+  - `mail`: IMAP (iCloud, t-online, any)
+  - `calendar`: CalDAV (iCloud, any) and subscribed ICS feeds (`webcal://`,
+    read only)
+- **Remote MCP servers** (Todoist's hosted server, Google's Gmail and Calendar
+  servers, anything speaking streamable HTTP) are proxied as they are. Static headers or MCP OAuth are
   supported, and each tool can be switched on or off.
 
 Python only: the gateway starts no processes and there is no Node in the
@@ -51,19 +51,18 @@ The environment holds only what is needed before the database opens
 |---|---|
 | `GATEWAY_MASTER_KEY` (or `_FILE`) | 32 random bytes, base64 (`gateway keygen`). Encrypts every stored secret. **Required.** |
 | `GATEWAY_PUBLIC_URL` | how browsers reach the UI, e.g. `https://tools.pi.home` (cookies, cross-site check, OAuth redirect) |
-| `GATEWAY_GOOGLE_REDIRECT_URI` | optional; `http://localhost` for the Google paste-back with a Desktop client (default: `<GATEWAY_PUBLIC_URL>/oauth/google/callback`) |
 | `GATEWAY_ADMIN_USER`, `GATEWAY_ADMIN_PASSWORD` | the first admin, created only while no admin exists |
 | `GATEWAY_DATA` | writable directory for `gateway.db` (image: `/data`) |
 | `GATEWAY_CATALOG` | catalog directory (image: `/app/catalog`) |
 | `GATEWAY_AUDIT_DAYS`, `GATEWAY_AUDIT_MAX_ROWS` | audit retention, default 90 days / 100 000 rows |
 | `GATEWAY_MASTER_KEY_OLD` | previous key while rotating |
 
-Everything else (users, connections, secrets, tokens, the Google OAuth client)
+Everything else (users, connections, secrets, tokens, each user's Google client)
 is managed in the web UI and stored in `gateway.db`.
 
 ### Secrets
 
-Passwords, OAuth tokens and the Google client secret are encrypted with
+Passwords, OAuth tokens and the users' Google client secrets are encrypted with
 AES-256-GCM under the master key. Each value is bound to its row, so a
 ciphertext copied elsewhere does not decrypt. A key check makes a wrong or
 missing key fail at start. The UI can set and replace secrets but never shows
@@ -89,7 +88,8 @@ Pages are server-rendered with plain HTML forms and no JavaScript.
 - **Tokens:** create (shown once) and revoke.
 - **Activity:** your audit log. Admins see everyone's.
 - **Users** (admin): create, disable, reset password, make admin, delete.
-- **Settings** (admin): the Google OAuth client.
+- **Account:** your password, and your Google client and sign-in.
+- **Settings** (admin): the OAuth redirect address for remote MCP servers.
 
 ### Security
 
@@ -115,16 +115,13 @@ Pages are server-rendered with plain HTML forms and no JavaScript.
   tool set.
 - **Capabilities** (default all): `read`, `mark_read`, `draft`, `move`.
   `drafts: reply-only` limits drafts to replies to people already in the thread.
-- **move_email:** to any folder or label, or `archive`. Trash and Spam are
+- **move_email:** to any folder, or `archive`. Trash and Spam are
   allowed and flagged in the log.
   - IMAP uses MOVE. Servers without it (iCloud) get COPY, then `\Deleted` and
     `UID EXPUNGE` of that one UID (UIDPLUS required).
-  - Gmail moves by labels; Trash goes through `messages.trash`.
 - **IMAP:** one kept connection per account, checked with NOOP before reuse and
   replaced by one fresh login when the provider has reset it; logged out after
   5 idle minutes. Ids are `<mailbox>|<uidvalidity>|<uid>`.
-- **Gmail:** the REST API with scope `gmail.modify`, which excludes permanent
-  delete and settings.
 
 ### calendar
 
@@ -136,9 +133,8 @@ Pages are server-rendered with plain HTML forms and no JavaScript.
 - **Capabilities:** `read`, `write`, `delete` (delete is off by default).
 - **Never sends:** guests cannot be added. Events that have guests are not
   changed or deleted, because providers email guests on changes. Recurring
-  events are read-only. Google calls pass `sendUpdates=none`.
-- **CalDAV:** iCloud with an app-specific password, or any server. **Google:**
-  the Calendar API with scopes `calendar.events` + `calendar.calendarlist.readonly`.
+  events are read-only.
+- **CalDAV:** iCloud with an app-specific password, or any server.
 - **ICS subscriptions** (`ics-subscription`): one `.ics` / `webcal://` link per
   connection, read only (no other capability can be switched on). Subscriptions
   made in Apple Calendar are not served over iCloud CalDAV, so each one is added
@@ -153,49 +149,43 @@ is an audit entry with what a person needs to find it again.
 
 ### Google (Gmail, Google Calendar)
 
-One-time setup per household, simplest with Google's
+Gmail and Google Calendar run through Google's hosted MCP servers (GA since
+2026-11-24; from 2027-02-01 Google requires AI agents to use them, or its CLI,
+instead of the REST APIs). The catalog entries `gmail-mcp` and
+`google-calendar-mcp` proxy them as remote servers on `/mcp/v1self`, the
+endpoint without send, reply, forward and delete; their tools are Google's,
+passed through as they are (see the comments in the catalog files for what is
+forbidden and what is off by default).
+
+**Per user, one sign-in.** Google's
 [quick setup for personal use](https://developers.google.com/workspace/guides/configure-mcp-servers#quick-setup)
-(no consent screen, no verification, no publishing):
+makes an OAuth client without consent screen, verification or publishing, but
+that works only for its owner's account. So every user brings their own,
+under **Account → Google**, which shows what to enter at Google:
 
-1. Create the client there, type **Web application**, with "Use this client
-   for an AI-powered agent" ticked (needed for Google's MCP servers).
-2. Add the authorised redirect URI `<GATEWAY_PUBLIC_URL>/oauth/google/callback`,
-   one per gateway (e.g. `http://localhost:3050/oauth/google/callback` and the
-   Pi's). The admin settings page shows the exact value.
-3. Enter the client id and secret in the gateway under **Settings**.
+1. In the quick setup, create a client of type **Web application** with
+   **Use this client for an AI-powered agent** ticked (without it Google answers
+   with a bare `invalid token`). Authorized JavaScript origin:
+   `<GATEWAY_PUBLIC_URL>`; authorized redirect URI:
+   `<GATEWAY_PUBLIC_URL>/oauth/google/callback`. One client can hold the values
+   of several gateways (e.g. local and the Pi).
+2. Enter its id and secret on the account page.
+3. **Connect with Google** once: it asks for the scopes of every Google catalog
+   entry, plus `openid` and `email`. Google sends the browser back to the
+   callback, which finishes the sign-in.
 
-"Connect with Google" then goes to Google's consent page, and Google sends the
-browser back to the callback, which finishes the sign-in. The callback carries
-no session (the browser arrives from Google); the one-time `state`, bound to the
-user who started, identifies the attempt.
+Every Google connection of the user uses that one sign-in; a connection whose
+scopes were not granted (a box left unticked) says what is missing. The
+callback carries no session (the browser arrives from Google); the one-time
+`state`, bound to the user who started, identifies the attempt. The gateway
+saves the sign-in only if Google granted no more than was asked, returned a
+refresh token, and named the account in the id_token (no REST call). Stored
+encrypted per user: client id and secret, and `{refresh_token, scopes, email}`.
 
-Paste-back, for a **Desktop app** client on a gateway Google cannot redirect
-to: set `GATEWAY_GOOGLE_REDIRECT_URI=http://localhost`. Google then sends the
-browser to `http://localhost/?code=…`, which does not load, and you paste that
-address into the UI.
-
-The gateway saves the token only if Google granted exactly the catalog's
-scopes, returned a refresh token, and the signed-in account is the configured
-address.
-
-#### Google's own MCP servers (`gmail-mcp`, `google-calendar-mcp`)
-
-Since 2026-11-24 Google runs hosted MCP servers for Gmail and Calendar, and from
-2027-02-01 it requires AI agents to use them (or its CLI) instead of the REST
-APIs that the native `gmail` / `google-calendar` entries call. The two catalog
-entries proxy them as remote servers (`/mcp/v1self`, the endpoint without
-send, reply, forward and delete), signed in with the same paste-back flow and
-the same instance client. Extra setup in the Google project:
-
-- enable `gmailmcp.googleapis.com` and `calendarmcp.googleapis.com` (next to
-  the Gmail and Calendar APIs)
-- tick **Use this client for an AI-powered agent** on the OAuth client;
-  without it Google answers with a bare `invalid token`
-
-The entries also request `openid` and `email`: the gateway checks the
-signed-in address from the id_token, without a REST call. Their tools are
-Google's, passed through as they are; see the comments in the catalog files
-for what is forbidden and what is off by default.
+Reading mail from other senders needs a person's approval in Google's own
+prompt (MCP form elicitation), which `/mcp/v1self` does not offer: such mail is
+withheld there (`DATA_PROTECTION_POLICY`). Mail the user wrote (drafts) and
+calendar events work.
 
 ### Remote MCP servers (Todoist)
 

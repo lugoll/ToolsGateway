@@ -1,4 +1,4 @@
-"""Native calendar connector: CalDAV and Google calendars and ICS subscriptions as one tool set.
+"""Native calendar connector: CalDAV calendars and ICS subscriptions as one tool set.
 Read, create, change and (if allowed) delete events; never invite anyone."""
 from __future__ import annotations
 
