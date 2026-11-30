@@ -23,7 +23,7 @@ def make(html=False, attach=False) -> bytes:
 def test_headers_decoded_and_text_body():
     out = parse_message(make(), 1000)
     assert out["from"] == "Jürgen <j@example.org>" and out["subject"] == "Grüße"
-    assert out["date"] == "2026-10-17T10:00:00+02:00"
+    assert out["date"] == "2026-10-17T08:00:00+00:00"          # UTC, like the list tools
     assert out["body"].startswith("Hallo Welt") and out["body_format"] == "plain" and not out["truncated"]
 
 

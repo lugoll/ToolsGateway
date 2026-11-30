@@ -53,6 +53,14 @@ class Pending:
     created: float = field(default_factory=time.monotonic)
 
 
+def _same_address(a: str, b: str) -> bool:
+    """Case-insensitive; googlemail.com and gmail.com are the same mailbox."""
+    def norm(addr: str) -> str:
+        local, _, domain = addr.strip().lower().rpartition("@")
+        return f"{local}@{'gmail.com' if domain == 'googlemail.com' else domain}"
+    return norm(a) == norm(b)
+
+
 def authorized_user_info(stored: str, client_id: str, client_secret: str) -> str:
     """The JSON google-auth's Credentials.from_authorized_user_info expects."""
     data = json.loads(stored)
@@ -126,7 +134,7 @@ class GoogleOAuth:
         signed_in = self._account_of(body["access_token"], granted)
         if not signed_in:
             raise GoogleAuthError("refusing to save: could not check which account signed in; try again")
-        if pending.email and signed_in.lower() != pending.email.lower():
+        if pending.email and not _same_address(signed_in, pending.email):
             raise GoogleAuthError(f"refusing to save: signed in as {signed_in}, but the connection is "
                                   f"for {pending.email}")
         return pending, json.dumps({"refresh_token": body["refresh_token"], "scopes": sorted(granted),
@@ -142,8 +150,10 @@ class GoogleOAuth:
                                  timeout=TIMEOUT)
                 return r.json().get("emailAddress") if r.ok else None
             if CALENDAR_SCOPE in scopes:
-                r = requests.get("https://www.googleapis.com/calendar/v3/calendars/primary", headers=headers,
-                                 timeout=TIMEOUT)
+                # calendarList (calendarlist.readonly), not calendars/primary: calendar.events does not
+                # cover calendar metadata, so that one answers 403. The primary calendar's id is the address.
+                r = requests.get("https://www.googleapis.com/calendar/v3/users/me/calendarList/primary",
+                                 headers=headers, timeout=TIMEOUT)
                 return r.json().get("id") if r.ok else None
         except requests.RequestException:
             return None

@@ -36,11 +36,12 @@ def clip(value: str, limit: int) -> str:
 
 
 def iso(dt: datetime | None) -> str:
+    """Every mail date in UTC, so list and get agree (the Date header keeps the sender's zone)."""
     if dt is None:
         return ""
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
-    return dt.isoformat(timespec="seconds")
+    return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
 def addresses(*values: str | None) -> set[str]:

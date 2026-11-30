@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 from urllib.parse import quote
 
+from ..http import without_http3
 from .config import CalAccount
 from .model import CalendarError, Moment, check_span, clip, iso, zone
 
@@ -36,6 +37,7 @@ class GoogleCalendarBackend:
         self.tz = zone(account.timezone)
         self.hint = auth_hint
         self._session = None
+        self._primary_id: str | None = None
 
     # -------------------------------------------------------------- plumbing
     def _auth_hint(self) -> str:
@@ -54,7 +56,7 @@ class GoogleCalendarBackend:
                 creds = Credentials.from_authorized_user_info(json.loads(self.acc.token), SCOPES)
             except ValueError as exc:
                 raise NeedsAuth(f"{self._auth_hint()} ({exc})") from None
-            self._session = AuthorizedSession(creds)
+            self._session = without_http3(AuthorizedSession(creds))
         return self._session
 
     def _call(self, method: str, path: str, **kwargs) -> dict:
@@ -79,16 +81,22 @@ class GoogleCalendarBackend:
             raise CalendarError(f"Google Calendar {resp.status_code}: {clip(str(detail), 300)}")
         return resp.json() if resp.content else {}
 
+    def _primary(self) -> str:
+        """The primary calendar's real id (its address): one event, one id, however it was reached."""
+        if self._primary_id is None:
+            self._primary_id = next((c["id"] for c in self.calendars() if c["primary"]), "primary")
+        return self._primary_id
+
     def _split(self, event_id: str) -> tuple[str, str]:
         cal, sep, eid = str(event_id).rpartition("|")
         if not sep or not cal or not eid:
             raise CalendarError(f"'{event_id}' is not an event id of this account; use the id from list_events")
-        return cal, eid
+        return (self._primary() if cal == "primary" else cal), eid
 
     def _calendar_id(self, calendar: str | None, for_write: bool = False) -> str:
         wanted = calendar or (self.acc.default_calendar if for_write else None) or "primary"
         if wanted == "primary":
-            return wanted
+            return self._primary()
         for c in self.calendars():
             if wanted in (c["id"], c["name"]):
                 return c["id"]
@@ -130,6 +138,7 @@ class GoogleCalendarBackend:
     # ---------------------------------------------------------------- reads
     def calendars(self) -> list[dict]:
         items = self._call("GET", "/users/me/calendarList").get("items", [])
+        self._primary_id = next((c["id"] for c in items if c.get("primary")), self._primary_id)
         return [{"id": c["id"], "name": c.get("summaryOverride") or c.get("summary", c["id"]),
                  "primary": bool(c.get("primary")), "writable": c.get("accessRole") in ("owner", "writer")}
                 for c in items]

@@ -42,6 +42,8 @@ async def google_finish(request: Request, session):
     try:
         pending, token = w.s.google_oauth.finish(session.user.id, data.get("pasted", ""))
     except GoogleAuthError as exc:
+        w.s.audit.record(session.user.name, "admin", "oauth_failed", ok=False,
+                         detail={"provider": "google", "error": str(exc)})
         w.flash(session, str(exc), "error")
         return w.redirect("/")
     c = w.s.connections.get(pending.connection_id, user_id=session.user.id)

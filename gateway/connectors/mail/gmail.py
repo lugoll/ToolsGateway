@@ -22,6 +22,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timezone
 from email.message import EmailMessage
 
+from ..http import without_http3
 from .config import Account, MailError
 from .parse import clip, decode_words, iso, parse_message
 
@@ -57,7 +58,7 @@ class GmailBackend:
                 creds = Credentials.from_authorized_user_info(json.loads(self.acc.token), [SCOPE])
             except ValueError as exc:
                 raise NeedsAuth(f"{self._auth_hint()} ({exc})") from None
-            self._session = AuthorizedSession(creds)
+            self._session = without_http3(AuthorizedSession(creds))
         return self._session
 
     def _call(self, method: str, path: str, **kwargs) -> dict:

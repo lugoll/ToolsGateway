@@ -238,7 +238,8 @@ def test_google_reads_and_never_notifies(google):
     assert list_call[2]["singleEvents"] == "true" and list_call[2]["timeMin"] == lo.isoformat()
     created = google.create(None, "Dentist", Moment(date(2026, 10, 24)), Moment(date(2026, 10, 25)), None, None)
     method, path, params, body = google._session.calls[-1]
-    assert path == "/calendars/primary/events" and params == {"sendUpdates": "none"}
+    assert path == "/calendars/me%40gmail.com/events" and params == {"sendUpdates": "none"}
+    assert created["id"] == "me@gmail.com|new1"                             # same id as list_events gives
     assert body == {"summary": "Dentist", "start": {"date": "2026-10-24"}, "end": {"date": "2026-10-25"}}
     assert created["all_day"] and "attendees" not in body
     updated = google.update("me@gmail.com|e1", {"start": Moment(datetime(2026, 10, 21, 14, 0, tzinfo=timezone.utc))})
@@ -257,6 +258,8 @@ def test_google_refuses_guests_and_recurring(google):
         google.update("primary|e1", {"summary": "x"})
     with pytest.raises(CalendarError, match="not found"):
         google.get("primary|gone")
+    google._session.event = {**google._session.event, "recurringEventId": None}
+    assert google.get("primary|e1")["id"] == "me@gmail.com|e1"               # older ids keep working, canonical out
     with pytest.raises(CalendarError, match="not an event id"):
         google.get("nonsense")
 
@@ -408,3 +411,14 @@ def test_ics_feed_url():
     for bad in ("file:///etc/passwd", "ftp://example.org/a.ics", "example.org/a.ics", "https://"):
         with pytest.raises(CalendarError):
             feed_url(bad)
+
+
+def test_google_sessions_never_use_http3():
+    """urllib3-future (via niquests) would switch kept sessions to QUIC after Alt-Svc; it fails from a container."""
+    import requests
+    from gateway.connectors.http import HttpVersion, without_http3
+    s = without_http3(requests.Session())
+    if HttpVersion is None:
+        return
+    pm = s.get_adapter("https://www.googleapis.com/").poolmanager
+    assert HttpVersion.h3 in pm.connection_pool_kw["disabled_svn"]
