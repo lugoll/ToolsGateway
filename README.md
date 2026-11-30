@@ -240,7 +240,7 @@ lines; bound Docker's log size (see `deploy/compose.yaml`).
 
 ```bash
 cd deploy
-docker run --rm ghcr.io/lugoll/tools-gateway:0.3.0 keygen    # -> GATEWAY_MASTER_KEY in .env
+docker run --rm ghcr.io/lugoll/tools-gateway:0.4.1 keygen    # -> GATEWAY_MASTER_KEY in .env
 docker compose up -d
 ```
 
@@ -324,7 +324,7 @@ Semgrep and Trivy versions are pinned in the script):
 ```bash
 scripts/scan.sh code                 # Semgrep: project rules (.semgrep/) + python, OWASP, GitHub Actions packs
 scripts/scan.sh deps                 # Trivy: uv.lock vulnerabilities, secrets, Dockerfile misconfig
-scripts/scan.sh image [REF]          # Trivy: the image (default: builds the Dockerfile; or e.g. ghcr.io/lugoll/tools-gateway:0.3.0)
+scripts/scan.sh image [REF]          # Trivy: the image (default: builds the Dockerfile; or e.g. ghcr.io/lugoll/tools-gateway:0.4.1)
 scripts/scan.sh                      # all three
 ```
 
