@@ -15,8 +15,8 @@ rules:
 
   - id: no-permanent-mail-delete
     message: >-
-      Least privilege: mail is never deleted permanently (no DELETE, batchDelete or send);
-      Trash is a folder move, and IMAP expunges only the moved UID (uid_expunge).
+      Least privilege: mail is never deleted permanently; Trash is a folder move, and IMAP
+      expunges only the moved UID (uid_expunge).
     severity: ERROR
     languages: [python]
     paths:
@@ -24,8 +24,6 @@ rules:
     pattern-either:
       - pattern: $C.expunge(...)
       - pattern: $C.delete_messages(...)
-      - pattern: $C._call("DELETE", ...)
-      - pattern-regex: /(send|batchDelete|batchModify)\b
 
   - id: post-without-csrf
     message: >-

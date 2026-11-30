@@ -4,7 +4,7 @@ id: remote-mcp
 label: Other MCP server
 description: Proxy an MCP server that speaks streamable HTTP.
 kind: remote
-integration: remote
+name: remote
 fields:
   - name: url
     label: Server URL

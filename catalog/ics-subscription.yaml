@@ -5,7 +5,7 @@ id: ics-subscription
 label: Calendar subscription (ICS / webcal)
 description: Read events from a subscribed .ics calendar link. Read only.
 kind: native
-integration: calendar
+connector: calendar
 backend: ics
 fields:
   - name: url

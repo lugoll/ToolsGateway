@@ -1,55 +1,66 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Hello {{ me.title }}</h1>
-{% for a in approvals %}
-<p class="flash warn">The agent waits for your approval: <code>{{ a.integration }}/{{ a.tool }}</code>.
-  <a href="/connections/{{ a.connection_id }}#approvals">Review</a></p>
-{% endfor %}
+
+{% if waiting %}
+<section class="card highlight" id="approvals">
+  <h2>Waiting for your approval</h2>
+  <p class="muted">The agent called these, and the server wants a person to approve first.</p>
+  <ul class="choices">
+    {% for c, n in waiting %}
+    <li><a href="/connections/{{ c.id }}#approvals"><strong>{{ c.label }}</strong></a>
+      <span class="muted">{{ n }} call{{ "s" if n != 1 }} waiting</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 <section class="card">
-  <h2>Endpoints</h2>
-  <p class="muted">Point your MCP client at one of these, with a token from <a href="/tokens">Tokens</a> as
-    <code>Authorization: Bearer …</code>.</p>
-  <dl class="endpoints">
-    <dt>All tools, behind four meta tools</dt>
-    <dd><input readonly value="{{ base }}"></dd>
-    {% for name in integrations %}
-    <dt>{{ name }} only</dt>
-    <dd><input readonly value="{{ base }}/{{ name }}"></dd>
-    {% endfor %}
-  </dl>
+  <h2>All tools</h2>
+  <p class="muted">Every tag behind four meta tools. Point your MCP client at this, or at one tag below, with a
+    token from <a href="/tokens">Tokens</a> as <code>Authorization: Bearer …</code>.</p>
+  <input readonly value="{{ base }}" aria-label="Endpoint for all tools">
 </section>
 
-<section class="card">
-  <h2>Connections</h2>
-  {% if not connections %}
-  <p>Nothing connected yet. <a class="button" href="/connections/new">Add a connection</a></p>
-  {% else %}
-  <table>
-    <thead><tr><th>Integration</th><th>Name</th><th>Type</th><th>Status</th></tr></thead>
+{% for tag, connections in tags %}
+{% set info = integrations.get(tag) %}
+<section class="card" id="tag-{{ tag }}">
+  <h2>{{ tag }}
+    {% if not info %}<span class="pill off">off</span>
+    {% elif info.status == "ok" %}<span class="pill ok">{{ info.tools }} tools</span>
+    {% elif info.status == "off" %}<span class="pill off">off</span>
+    {% else %}<span class="pill error">error</span>{% endif %}</h2>
+  <input readonly value="{{ base }}/{{ tag }}" aria-label="Endpoint for {{ tag }}">
+  <table class="connections">
     <tbody>
     {% for c in connections %}
-      {% set info = integrations.get(c.integration) %}
-      <tr>
-        <td>{{ c.integration }}</td>
-        <td><a href="/connections/{{ c.id }}">{{ c.label }}</a> <span class="muted">({{ c.name }})</span></td>
-        <td>{{ catalog.get(c.catalog_id).label if catalog.get(c.catalog_id) else c.catalog_id }}</td>
+      {% set state = states.get(c.id | string) %}
+      {% set entry = catalog.get(c.catalog_id) %}
+      <tr class="{{ '' if c.enabled else 'off' }}">
+        <td class="switch-cell">
+          <form method="post" action="/connections/{{ c.id }}/enable">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="overview">
+            <button class="switch{{ ' on' if c.enabled }}" role="switch" aria-checked="{{ 'true' if c.enabled else 'false' }}"
+              aria-label="{{ 'Disable' if c.enabled else 'Enable' }} {{ c.label }}" title="{{ 'Disable' if c.enabled else 'Enable' }}"></button>
+          </form></td>
+        <td><a href="/connections/{{ c.id }}">{{ c.label }}</a>
+          <span class="muted">{{ c.name }}{% if entry and entry.label != c.label %} · {{ entry.label }}{% endif %}{% if state and state.prefix %} · tools as <code>{{ state.prefix }}_…</code>{% endif %}</span></td>
         <td>
-          {% if not c.enabled %}<span class="pill off">disabled</span>
-          {% elif not info %}<span class="pill off">off</span>
-          {% elif info.status == "ok" %}<span class="pill ok">ok</span> <span class="muted">{{ info.tools }} tools</span>
-          {% elif info.status == "off" %}<span class="pill off">off</span> <span class="muted">{{ info.reason }}</span>
-          {% else %}<span class="pill error">error</span> <span class="muted">{{ info.error }}</span>{% endif %}
+          {% if not c.enabled %}<span class="muted">disabled</span>
+          {% elif not state %}<span class="pill off">off</span>
+          {% elif state.status == "ok" %}<span class="pill ok">ok</span> <span class="muted">{{ state.tools }} tools</span>
+          {% elif state.status == "off" %}<span class="pill off">off</span> <span class="muted">{{ state.reason }}</span>
+          {% else %}<span class="pill error">error</span> <span class="muted">{{ state.error }}</span>{% endif %}
         </td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-  <p><a class="button" href="/connections/new">Add a connection</a></p>
-  {% endif %}
-  {% if from_accounts %}
-  <p class="muted">From your <a href="/accounts">accounts</a>:
-    {% for c in from_accounts %}{{ catalog.get(c.catalog_id).label }} (<code>{{ c.integration }}</code>){{ ", " if not loop.last }}{% endfor %}</p>
-  {% endif %}
 </section>
+{% else %}
+<section class="card"><p>Nothing connected yet.</p></section>
+{% endfor %}
+
+<p><a class="button" href="/connections/new">Add a connection</a>
+  <a class="button secondary-link" href="/accounts">Accounts</a></p>
 {% endblock %}

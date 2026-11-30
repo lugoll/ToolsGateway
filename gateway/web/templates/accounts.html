@@ -54,7 +54,7 @@
           {% if s.on and s.missing %}<span class="pill error">missing access</span>
             <span class="muted">{{ s.missing | join(", ") }}: reconnect and allow it</span>
           {% elif s.on and s.info and s.info.status == "ok" %}<span class="pill ok">on</span>
-            <span class="muted">{{ s.info.tools }} tools at <code>/{{ s.c.integration }}</code></span>
+            <span class="muted">{{ s.info.tools }} tools in <code>/{{ s.c.tag }}</code>{% if s.info.prefix %} as <code>{{ s.info.prefix }}_…</code>{% endif %}</span>
           {% elif s.on and s.info and s.info.status == "error" %}<span class="pill error">error</span>
             <span class="muted">{{ s.info.error }}</span>
           {% elif s.on and s.info %}<span class="pill off">off</span> <span class="muted">{{ s.info.reason }}</span>

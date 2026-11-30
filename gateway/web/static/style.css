@@ -135,3 +135,24 @@ h2 .pill { vertical-align: middle; margin-left: 0.4em; }
 .choices li label.check { margin: 0; }
 details { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 0.75rem; }
 summary { cursor: pointer; color: var(--accent); }
+
+/* Overview: a switch per connection (a plain form button, no JavaScript) */
+table.connections td { vertical-align: middle; }
+td.switch-cell { width: 3.2rem; }
+button.switch {
+  position: relative; width: 2.6rem; height: 1.4rem; padding: 0; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--code-bg); cursor: pointer;
+}
+button.switch::before {
+  content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.4rem - 6px); height: calc(1.4rem - 6px);
+  border-radius: 50%; background: var(--muted); transition: left 0.15s;
+}
+button.switch.on { background: var(--accent); border-color: var(--accent); }
+button.switch.on::before { left: calc(2.6rem - 1.4rem + 2px); background: var(--accent-text); }
+button.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.button.secondary-link { background: transparent; color: var(--accent); }
+.card > input[readonly] { margin-bottom: 0.75rem; }
+@media (max-width: 640px) {
+  table.connections tr { display: grid; grid-template-columns: 3.2rem 1fr; gap: 0 0.5rem; }
+  table.connections td:last-child { grid-column: 2; }
+}

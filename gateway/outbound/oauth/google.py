@@ -1,7 +1,7 @@
 """Google for one user: their own OAuth client and one sign-in for all their Google connections.
 
 Google's quick setup for personal use creates an OAuth client that works only
-for its owner's account, so every user brings their own (account page, user
+for its owner's account, so every user brings their own (Accounts page, user
 secrets `google_client_id` / `google_client_secret`). "Connect with Google"
 asks once for the scopes of every Google catalog entry (remote entries with
 `oauth.provider: google`, i.e. Google's MCP servers) plus openid + email. The

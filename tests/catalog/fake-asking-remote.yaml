@@ -2,7 +2,7 @@
 id: fake-asking-remote
 label: Fake asking remote
 kind: remote
-integration: asking
+name: asking
 fields:
   - name: url
     label: URL

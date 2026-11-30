@@ -5,7 +5,7 @@ id: todoist
 label: Todoist
 description: Tasks and projects in Todoist, through the official hosted MCP server.
 kind: remote
-integration: todoist
+name: todoist
 url: https://ai.todoist.net/mcp
 oauth:
   provider: mcp

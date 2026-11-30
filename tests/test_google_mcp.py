@@ -187,8 +187,8 @@ def test_services_are_switched_on_the_accounts_page(services):
                                                      **{f"service_{e}": "on" for e in on}})
         switch("gmail-mcp", "google-calendar-mcp")
         conns = {x.catalog_id: x for x in services.connections.for_user(admin.id)}
-        assert conns["gmail-mcp"].integration == "googlemail" and conns["gmail-mcp"].enabled
-        assert conns["google-calendar-mcp"].integration == "googlecalendar"
+        assert conns["gmail-mcp"].name == "googlemail" and conns["gmail-mcp"].connector == "" and conns["gmail-mcp"].enabled
+        assert conns["google-calendar-mcp"].name == "googlecalendar"
         page = c.get("/accounts").text
         assert "missing access" in page                                     # the sign-in lacks Gmail's scopes
         services.connections.update(conns["gmail-mcp"], tools={"enabled": ["trash_message"], "disabled": []})
@@ -203,24 +203,25 @@ def test_services_are_switched_on_the_accounts_page(services):
         actions = [e.action for e in services.audit.query(user="admin")]
         assert actions.count("connection_created") == 2 and "connection_disabled" in actions
 
-        # Not set up or switched under connections.
+        # Not set up or deleted under connections; served in the mail tag as google_*.
+        assert again["gmail-mcp"].tag == "mail" and again["google-calendar-mcp"].tag == "calendar"
         assert "gmail-mcp" not in c.get("/connections/new").text
         r = c.get("/connections/new/gmail-mcp")
         assert r.status_code == 303 and r.headers["location"] == "/accounts#google"
         gmail = again["gmail-mcp"]
         detail = c.get(f"/connections/{gmail.id}").text
         assert "Accounts → Google" in detail and f"/connections/{gmail.id}/delete" not in detail
-        for what in ("enable", "delete"):
-            r = c.post(f"/connections/{gmail.id}/{what}", data={"csrf": csrf(detail), "confirm": gmail.name})
-            assert r.status_code == 400
-        assert services.connections.get(gmail.id).enabled
+        r = c.post(f"/connections/{gmail.id}/delete", data={"csrf": csrf(detail), "confirm": gmail.name})
+        assert r.status_code == 400 and services.connections.get(gmail.id)
         overview = c.get("/").text
-        assert f"/connections/{gmail.id}\"" not in overview and "From your" in overview
+        assert 'id="tag-mail"' in overview and f"/connections/{gmail.id}/enable" in overview
+        r = c.post(f"/connections/{gmail.id}/enable", data={"csrf": csrf(overview), "back": "overview"})
+        assert r.headers["location"] == "/#tag-mail" and not services.connections.get(gmail.id).enabled
 
 
 def test_google_entries_need_a_service_name():
     from gateway.catalog import CatalogError, parse_entry
-    base = {"id": "g", "label": "G", "kind": "remote", "integration": "g", "url": "https://x"}
+    base = {"id": "g", "label": "G", "kind": "remote", "name": "g", "url": "https://x"}
     with pytest.raises(CatalogError, match="oauth.service"):
         parse_entry({**base, "oauth": {"provider": "google", "scopes": []}}, "g.yaml")
     with pytest.raises(CatalogError, match="oauth.service"):

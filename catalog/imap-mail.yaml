@@ -3,7 +3,7 @@ id: imap-mail
 label: Other IMAP mailbox
 description: Any provider that offers IMAP with an (app) password. Nothing is ever sent.
 kind: native
-integration: mail
+connector: mail
 backend: imap
 fields:
   - name: email

@@ -20,7 +20,7 @@ from ...storage.connections import ConnectionSetupError
 from ..common import form, page, web
 
 
-def _google(w, user, integrations: dict) -> dict:
+def _google(w, user, status: dict) -> dict:
     """What the Accounts page shows about the user's Google client, sign-in and services."""
     flow = w.s.google_oauth
     origin = urlsplit(flow.origin)
@@ -33,7 +33,7 @@ def _google(w, user, integrations: dict) -> dict:
         c = next((c for c in connections if c.catalog_id == entry.id), None)
         services.append({"entry": entry, "c": c, "on": bool(c and c.enabled),
                          "waiting": len(w.s.registry.approvals.for_user(user.id, c.id)) if c else 0,
-                         "info": integrations.get(c.integration) if c and c.enabled else None,
+                         "info": status.get(str(c.id)) if c and c.enabled else None,
                          "missing": sorted(set(entry.oauth.scopes) - granted) if signed_in else []})
     return {"origin": f"{origin.scheme}://{origin.netloc}", "redirect_uri": flow.redirect_uri,
             "docs_url": google.DOCS_URL, "stored": stored, "signed_in": signed_in, "services": services,
@@ -44,7 +44,7 @@ def _google(w, user, integrations: dict) -> dict:
 async def accounts(request: Request, session):
     w = web(request)
     status = await (await w.s.registry.get(session.user)).status()
-    return w.render(request, "accounts.html", google=_google(w, session.user, status["integrations"]))
+    return w.render(request, "accounts.html", google=_google(w, session.user, status["connections"]))
 
 
 def _switch_services(w, session, data) -> None:
@@ -57,16 +57,16 @@ def _switch_services(w, session, data) -> None:
         c = next((c for c in connections if c.catalog_id == entry.id), None)
         if c is None and want:
             try:
-                c = w.s.connections.create(user.id, entry, entry.integration, entry.label, {}, {}, by=user.name)
+                c = w.s.connections.create(user.id, entry, entry.default_name, entry.label, {}, {}, by=user.name)
             except ConnectionSetupError as exc:
                 w.flash(session, f"{entry.oauth.service}: {exc}", "error")
                 continue
-            w.s.audit.record(user.name, "admin", "connection_created", integration=c.integration,
+            w.s.audit.record(user.name, "admin", "connection_created", integration=c.tag,
                              connection=c.name, detail={"catalog": entry.id, "via": "accounts"})
         elif c is not None and c.enabled != want:
             c = w.s.connections.update(c, enabled=want)
             w.s.audit.record(user.name, "admin", "connection_enabled" if want else "connection_disabled",
-                             integration=c.integration, connection=c.name, detail={"via": "accounts"})
+                             integration=c.tag, connection=c.name, detail={"via": "accounts"})
         else:
             continue
         changed.append(f"{entry.oauth.service} {'on' if want else 'off'}")

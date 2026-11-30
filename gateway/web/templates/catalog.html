@@ -2,7 +2,8 @@
 {% block title %}Add connection · Tools Gateway{% endblock %}
 {% block content %}
 <h1>Add a connection</h1>
-<p class="muted">Accounts of the same kind (all mailboxes, all calendars) appear to the agent as one tool set.</p>
+<p class="muted">Each connection gets a tag; everything with the same tag (all mailboxes, Gmail too) reaches
+  the agent as one tool set. Google services are switched on under <a href="/accounts">Accounts</a>.</p>
 {% for group, entries in groups.items() %}
 <section class="card">
   <h2>{{ group }}</h2>

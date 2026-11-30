@@ -9,10 +9,18 @@ MCP client at their endpoints:
 - `/mcp/<user>/<integration>`: the plain tools of one integration (`mail`,
   `calendar`, `todoist`, ...)
 
+An integration is a **tag**. Every connection has one (the catalog gives the
+default, the user may change it), and all connections with the same tag are
+served together: `mail` holds the native IMAP tools and Gmail's as
+`google_search_threads`, ... One source per tag is unprefixed (a native
+connector first); the others are `<prefix>_<tool>`, with the catalog's
+`prefix` (kept even when alone in the tag) or else the connector or connection
+name.
+
 Two kinds of connection:
 
-- **Native connectors** (Python, in `gateway/connectors/`), for integrations
-  without a usable upstream server. All accounts of one kind form one tool
+- **Native connectors** (Python, in `gateway/connectors/`), for services
+  without a usable upstream server. A connector's accounts in one tag form one tool
   set, and the connector speaks each provider's protocol:
   - `mail`: IMAP (iCloud, t-online, any)
   - `calendar`: CalDAV (iCloud, any) and subscribed ICS feeds (`webcal://`,
@@ -31,10 +39,10 @@ and state lives in one SQLite file.
 | Path | Auth | What |
 |---|---|---|
 | `/mcp/<user>` | Bearer | meta tools; stateless streamable HTTP (no session ids, so restarts never wedge a client) |
-| `/mcp/<user>/<integration>` | Bearer | the integration's tools |
+| `/mcp/<user>/<integration>` | Bearer | the tools of every connection with that tag |
 | `/api/v1/<user>/tools[?integration=]` | Bearer | `{"tools": [{integration, name, description, input_schema}], "errors": {integration: reason}}` |
 | `/api/v1/<user>/tool-invocations` | Bearer | `POST {"tool": "<integration>/<tool>", "args": {}}` → `{"result": {"content", "isError", "structuredContent"}}` or `{"error"}` (404 unknown, 409 not running, 502 upstream failure, 504 timeout) |
-| `/api/v1/<user>/status[?fresh=1]` | Bearer | per integration `ok` / `off` (why) / `error`, with tool counts and accounts; 503 if one fails |
+| `/api/v1/<user>/status[?fresh=1]` | Bearer | per integration `ok` / `off` (why) / `error`, with tool counts, accounts and `sources` (each with its `prefix` and state); `connections`: the same per connection id; 503 if a source fails |
 | `/health/live`, `/health/ready` | none | process up; database and catalog usable |
 | everything else | session | the web UI |
 
@@ -78,7 +86,9 @@ the key, and losing the key means entering every secret again.
 
 Pages are server-rendered with plain HTML forms and no JavaScript.
 
-- **Overview:** your endpoints, integrations and connections with their status.
+- **Overview:** waiting approvals on top; the endpoint for all tools; one card
+  per tag with its endpoint and connections, each with its status and an
+  on/off switch.
 - **Accounts:** accounts you sign in to once (Google): the client and sign-in,
   and switches for what the agent may use (Mail, Calendar).
 - **Add connection:** pick a catalog entry, fill in its fields (everything
@@ -155,9 +165,9 @@ is an audit entry with what a person needs to find it again.
 Gmail and Google Calendar run through Google's hosted MCP servers (GA since
 2026-11-24; from 2027-02-01 Google requires AI agents to use them, or its CLI,
 instead of the REST APIs). The catalog entries `gmail-mcp` and
-`google-calendar-mcp` proxy them as remote servers on `/mcp/v1self`, the
-endpoint without send, reply, forward and delete; their tools are Google's,
-passed through as they are (see the comments in the catalog files for what is
+`google-calendar-mcp` proxy them as remote servers (Gmail on `/mcp/v1`,
+Calendar on `/mcp/v1self`), tagged `mail` and `calendar` with the prefix
+`google`; their tools are Google's, passed through as they are (see the comments in the catalog files for what is
 forbidden and what is off by default).
 
 **Per user, one sign-in.** Google's
@@ -215,7 +225,7 @@ calls with a hint to connect again.
 
 Each entry is one of:
 
-- a tool call: who, integration, tool, argument **names** (never values),
+- a tool call: who, integration (tag), connection, tool (its source's own name), argument **names** (never values),
   duration, ok
 - a change made through a tool
 - an account action: login, token, connection or secret changes, admin actions
@@ -259,8 +269,9 @@ gateway/
   catalog/                           loads and validates catalog/*.yaml
   storage/                           SQLite + migrations, encryption, secrets, connections, audit log
   auth/                              users + passwords, API tokens, sessions, login throttling
-  mcp/                               per-user runtimes, routing, meta tools, tool filters, audit middleware
-  connectors/                        native integrations: mail/, calendar/
+  mcp/                               registry (builds runtimes) + runtime (tags of sources), routing, meta tools,
+                                     tool filters, approvals, audit middleware
+  connectors/                        native connectors: mail/, calendar/
   outbound/                          leaving the box: remote MCP proxy, oauth/ (Google, MCP)
   web/                               UI routes, templates, static CSS, HTTP hardening
 catalog/                             what users can connect (format: catalog/README.md)
@@ -272,10 +283,10 @@ tests/
 Adding things:
 
 - **A remote MCP server:** a catalog entry with `kind: remote`. No code.
-- **A provider for an existing integration** (another IMAP host): a catalog
+- **A provider for an existing connector** (another IMAP host): a catalog
   entry with `kind: native`.
-- **A new native integration:** a package in `gateway/connectors/<name>/`
-  exposing `INTEGRATION`, `BACKENDS`, `CAPABILITIES`, `CHECK` and
+- **A new native connector:** a package in `gateway/connectors/<name>/`
+  exposing `BACKENDS`, `CAPABILITIES`, `CHECK` and
   `build(accounts, ctx) -> FastMCP`, registered in `gateway/connectors/__init__.py`,
   with tests, plus catalog entries.
 

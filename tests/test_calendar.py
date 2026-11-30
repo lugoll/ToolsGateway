@@ -1,7 +1,6 @@
 """The calendar connector: CalDAV against a real Radicale server, ICS feeds against a local server."""
 import json
 import threading
-from datetime import date, datetime, timedelta, timezone
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 import caldav
@@ -11,8 +10,7 @@ from fastmcp.exceptions import ToolError
 from conftest import free_port
 from gateway.connectors import AccountRuntime, ConnectorContext
 from gateway.connectors.calendar import build, tools
-from gateway.connectors.calendar.config import CalAccount
-from gateway.connectors.calendar.model import CalendarError, Moment
+from gateway.connectors.calendar.model import CalendarError
 
 
 class _Quiet(WSGIRequestHandler):
@@ -60,7 +58,7 @@ def changes():
 
 def server_for(accounts, changes):
     import logging
-    ctx = ConnectorContext("t", "calendar", logging.getLogger("t"),
+    ctx = ConnectorContext("t", logging.getLogger("t"),
                            record_change=lambda acc, action, fields: changes.append((acc, action, fields)))
     return build(accounts, ctx)
 

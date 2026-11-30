@@ -21,7 +21,7 @@ TODOIST = {
 async def tools():
     out = []
     for name, connector in (("mail", mail_connector), ("calendar", calendar_connector)):
-        server = connector.build([], ConnectorContext("t", name, logging.getLogger("t")))
+        server = connector.build([], ConnectorContext("t", logging.getLogger("t")))
         out += [{"integration": name, "name": t.name, "description": t.description}
                 for t in await server.list_tools()]
     return out + [{"integration": "todoist", "name": n, "description": d} for n, d in TODOIST.items()]
@@ -52,7 +52,7 @@ async def test_native_tools_say_whether_they_change_anything():
                  "calendar": {"list_accounts", "list_calendars", "list_events", "search_events", "get_event"}}
     destructive = {"mail": {"move_email"}, "calendar": {"update_event", "delete_event"}}
     for name, connector in (("mail", mail_connector), ("calendar", calendar_connector)):
-        server = connector.build([], ConnectorContext("t", name, logging.getLogger("t")))
+        server = connector.build([], ConnectorContext("t", logging.getLogger("t")))
         listed = {t.name: t.annotations for t in await server.list_tools()}
         assert all(a is not None and a.open_world_hint is False for a in listed.values())
         assert {n for n, a in listed.items() if a.read_only_hint} == read_only[name]

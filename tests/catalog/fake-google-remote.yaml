@@ -3,7 +3,7 @@
 id: fake-google-remote
 label: Fake Google remote
 kind: remote
-integration: gtasks
+name: gtasks
 fields:
   - name: url
     label: URL

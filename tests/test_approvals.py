@@ -95,8 +95,8 @@ def test_dismiss_and_isolation(services, serve, asking):
         masha = services.users.create("masha", "masha-password-1")
         c = services.connections.create(admin.id, services.catalog.get("fake-asking-remote"), "asking", "Asking",
                                         {"url": asking}, {}, by="admin")
-        mine = services.registry.approvals.add(admin.id, c.id, "asking", "read_external", {"id": "x"}, ["q?"])
-        theirs = services.registry.approvals.add(masha.id, c.id, "asking", "read_external", {"id": "y"}, ["q?"])
+        mine = services.registry.approvals.add(admin.id, c.id, "read_external", {"id": "x"}, ["q?"])
+        theirs = services.registry.approvals.add(masha.id, c.id, "read_external", {"id": "y"}, ["q?"])
         page = web.get(f"/connections/{c.id}").text
         web.post(f"/connections/{c.id}/approval", data={"csrf": csrf(page), "id": theirs.id, "choice": "allow"})
         assert services.registry.approvals.for_user(masha.id) == [theirs]       # not admin's to answer
@@ -107,8 +107,8 @@ def test_dismiss_and_isolation(services, serve, asking):
 def test_store_is_bounded_and_deduplicated():
     store = Approvals()
     for i in range(30):
-        store.add(1, 7, "g", "get_message", {"id": i}, ["q"])
-    store.add(1, 7, "g", "get_message", {"id": 29}, ["again"])
+        store.add(1, 7, "get_message", {"id": i}, ["q"])
+    store.add(1, 7, "get_message", {"id": 29}, ["again"])
     items = store.for_user(1)
     assert len(items) == 20 and items[-1].questions == ["again"]
     assert len([a for a in items if a.args == {"id": 29}]) == 1

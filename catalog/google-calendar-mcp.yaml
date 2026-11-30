@@ -14,7 +14,9 @@ id: google-calendar-mcp
 label: Google Calendar (Google MCP)
 description: Read Google calendars, find free times and (when switched on) plan events, through Google's MCP server.
 kind: remote
-integration: googlecalendar
+tag: calendar              # served with the native calendar tools
+prefix: google          # as google_<tool>
+name: googlecalendar
 url: https://calendarmcp.googleapis.com/mcp/v1self
 oauth:
   provider: google

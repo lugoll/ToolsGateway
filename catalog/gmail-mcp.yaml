@@ -17,7 +17,9 @@ id: gmail-mcp
 label: Gmail (Google MCP)
 description: Search, read, label and draft mail in a Gmail account through Google's MCP server. Nothing is ever sent.
 kind: remote
-integration: googlemail
+tag: mail              # served with the native mail tools
+prefix: google          # as google_<tool>
+name: googlemail
 url: https://gmailmcp.googleapis.com/mcp/v1
 oauth:
   provider: google

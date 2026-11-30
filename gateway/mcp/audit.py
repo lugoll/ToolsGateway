@@ -13,7 +13,8 @@ from ..storage.audit import AuditLog
 
 
 class AuditMiddleware(Middleware):
-    """Attached to every integration's FastMCP instance (see registry.py)."""
+    """Attached to every source's FastMCP instance (see registry.py): `integration` is the tag,
+    `connection` the remote connection (native tools name theirs in the `account` argument)."""
 
     def __init__(self, audit: AuditLog, user: str, integration: str, connection: str | None = None):
         self.audit = audit

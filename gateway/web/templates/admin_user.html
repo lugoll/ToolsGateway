@@ -26,7 +26,7 @@
 <section class="card">
   <h2>Connections</h2>
   {% if not connections %}<p class="muted">None.</p>{% else %}
-  <ul>{% for c in connections %}<li><a href="/connections/{{ c.id }}">{{ c.label }}</a> <span class="muted">{{ c.integration }}/{{ c.name }}{% if not c.enabled %}, disabled{% endif %}</span></li>{% endfor %}</ul>
+  <ul>{% for c in connections %}<li><a href="/connections/{{ c.id }}">{{ c.label }}</a> <span class="muted">{{ c.tag }}/{{ c.name }}{% if not c.enabled %}, disabled{% endif %}</span></li>{% endfor %}</ul>
   <p class="muted">You can replace a connection's secrets (e.g. a new app password); everything else is up to {{ target.title }}.</p>
   {% endif %}
   <h2>Tokens</h2>

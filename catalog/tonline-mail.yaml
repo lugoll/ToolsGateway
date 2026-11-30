@@ -3,7 +3,7 @@ id: tonline-mail
 label: t-online Mail
 description: Read, file and draft mail in a t-online mailbox. Nothing is ever sent.
 kind: native
-integration: mail
+connector: mail
 backend: imap
 settings:
   host: secureimap.t-online.de

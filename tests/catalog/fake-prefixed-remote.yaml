@@ -1,0 +1,15 @@
+# Test-only: a remote entry with a catalog prefix and default tag (like gmail-mcp's google_ / mail).
+id: fake-prefixed-remote
+label: Fake prefixed remote
+kind: remote
+name: prefixed
+tag: solo
+prefix: pre
+fields:
+  - name: url
+    label: URL
+    type: url
+tools:
+  deny: ["delete_*"]
+  forbid: ["send_*"]
+timeout: 10

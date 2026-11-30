@@ -59,7 +59,7 @@ def changes():
 def server(monkeypatch, changes):
     monkeypatch.setattr(tools, "make_backend", lambda acc, cfg, ctx: FakeBackend(acc))
     import logging
-    ctx = ConnectorContext("t", "mail", logging.getLogger("t"),
+    ctx = ConnectorContext("t", logging.getLogger("t"),
                            record_change=lambda acc, action, fields: changes.append((acc, action, fields)))
     return build([account("open"), account("strict", ("read", "draft"), drafts="reply-only"),
                   AccountRuntime(name="nopw", label="x", backend="imap", values={"email": "a@b.c", "host": "h"},

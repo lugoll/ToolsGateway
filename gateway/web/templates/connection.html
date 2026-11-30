@@ -3,7 +3,7 @@
 {% block content %}
 {% set from_account = entry.account if entry else None %}
 <p><a href="{{ ('/accounts#' ~ from_account if from_account else '/') if owner else '/admin/users/' ~ owner_user.name }}">← Back</a></p>
-<h1>{{ c.label }} <span class="muted">{{ c.integration }}/{{ c.name }}</span></h1>
+<h1>{{ c.label }} <span class="muted">{{ c.tag }}/{{ c.name }}</span></h1>
 {% if not owner %}<p class="flash warn">This connection belongs to {{ owner_user.title }}. As admin you can only replace its secrets.</p>{% endif %}
 {% if not entry %}<p class="flash error">Its catalog entry ({{ c.catalog_id }}) no longer exists; the connection cannot run.</p>{% endif %}
 
@@ -11,10 +11,10 @@
 <section class="card">
   <h2>Status</h2>
   <p>{% if c.enabled %}<span class="pill ok">enabled</span>{% else %}<span class="pill off">disabled</span>{% endif %}
-     Endpoint: <code>{{ endpoint }}</code></p>
+     Served in <code>{{ endpoint }}</code>, with the other connections tagged <code>{{ c.tag }}</code>.</p>
   <div class="row">
     <form method="post" action="/connections/{{ c.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Test connection</button></form>
-    {% if not from_account %}<form method="post" action="/connections/{{ c.id }}/enable"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">{{ "Disable" if c.enabled else "Enable" }}</button></form>{% endif %}
+    <form method="post" action="/connections/{{ c.id }}/enable"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">{{ "Disable" if c.enabled else "Enable" }}</button></form>
     {% if entry and entry.oauth and entry.oauth.provider == "mcp" %}<a class="button" href="/oauth/mcp/start/{{ c.id }}">{{ "Reconnect" if "oauth_token" in secrets else "Connect" }} with the server</a>{% endif %}
   </div>
   {% if entry and entry.oauth and entry.oauth.provider == "mcp" %}<p class="muted">{% if "oauth_token" in secrets %}Authorised {{ secrets.oauth_token.updated[:10] }}.{% else %}Not authorised yet.{% endif %}</p>{% endif %}
@@ -49,6 +49,9 @@
   <form method="post" action="/connections/{{ c.id }}/settings">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Label <input name="label" value="{{ c.label }}"></label>
+    <label>Tag <input name="tag" value="{{ c.tag }}" pattern="[a-z][a-z0-9\-]{0,31}" required>
+      <small class="muted">Served at /mcp/{{ me.name }}/<em>tag</em>, together with every other connection of that tag{% if entry.prefix %} (its tools as <code>{{ entry.prefix }}_…</code>){% endif %}.</small>
+    </label>
     {% for f in entry.fields if not f.secret %}
       {% set value = c.settings.get(f.name) %}
       {% include "_field.html" %}

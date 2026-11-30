@@ -1,10 +1,11 @@
 """The catalog: YAML templates a user instantiates as connections.
 
 One file per entry in the catalog directory (format: catalog/README.md). An
-entry is either `native` (one account of a native connector such as mail; all
-of a user's accounts of one integration share one tool set) or `remote` (an MCP
-server reached over streamable HTTP and proxied as is). Entries are validated at
-start against the connectors they name; a broken file stops the gateway.
+entry is either `native` (one account of a native connector such as mail; a
+user's accounts of one connector with the same tag share one tool set) or
+`remote` (an MCP server reached over streamable HTTP and proxied as is).
+Entries are validated at start against the connectors they name; a broken file
+stops the gateway.
 """
 from __future__ import annotations
 
@@ -91,7 +92,10 @@ class CatalogEntry(_Model):
     label: str
     description: str = ""
     kind: Literal["native", "remote"]
-    integration: str = Field(pattern=SLUG)
+    connector: str | None = None            # native: the connector (mail, calendar)
+    name: str | None = Field(default=None, pattern=SLUG)      # default connection name; see default_name
+    tag: str | None = Field(default=None, pattern=SLUG)       # default tag; see default_tag
+    prefix: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9]{0,15}$")   # remote: tool name prefix
     backend: str | None = None              # native: connector backend (imap, caldav, ...)
     settings: dict[str, str | int | bool] = {}   # fixed values (host, port, base URL)
     fields: list[FieldSpec] = []
@@ -112,8 +116,8 @@ class CatalogEntry(_Model):
         if set(names) & set(self.settings):
             raise ValueError("a name is both a fixed setting and a field")
         if self.kind == "remote":
-            if self.backend or self.capabilities:
-                raise ValueError("remote entries have no backend or capabilities")
+            if self.backend or self.capabilities or self.connector:
+                raise ValueError("remote entries have no connector, backend or capabilities")
             if not self.url and "url" not in names:
                 raise ValueError("remote entries need `url` or a field named url")
             known = set(names) | set(self.settings)
@@ -122,11 +126,24 @@ class CatalogEntry(_Model):
                 if unknown:
                     raise ValueError(f"headers.{header}: unknown placeholders {sorted(unknown)}")
         else:
-            if self.headers or self.url or self.tools.deny or self.tools.forbid or self.approvals:
-                raise ValueError("native entries have no url, headers, tools or approvals (capabilities instead)")
+            if not self.connector:
+                raise ValueError("native entries name their connector")
+            if self.headers or self.url or self.tools.deny or self.tools.forbid or self.approvals or self.prefix:
+                raise ValueError("native entries have no url, headers, tools, approvals or prefix (capabilities instead)")
             if self.oauth:
                 raise ValueError("native entries have no oauth (Google is connected through its MCP servers)")
         return self
+
+    @property
+    def default_name(self) -> str:
+        """A new connection's name: `name`, else native: the id's first part (icloud-mail: icloud),
+        remote: the id."""
+        return self.name or (self.id.split("-")[0] if self.kind == "native" else self.id)
+
+    def default_tag(self, name: str) -> str:
+        """A new connection's tag (the user may change it): `tag`, else native: the connector,
+        remote: the connection's name."""
+        return self.tag or (self.connector if self.kind == "native" else name)
 
     @property
     def account(self) -> str | None:
@@ -149,7 +166,7 @@ class Catalog:
         return self.entries.get(entry_id)
 
     def __iter__(self):
-        return iter(sorted(self.entries.values(), key=lambda e: (e.integration, e.label)))
+        return iter(sorted(self.entries.values(), key=lambda e: (e.kind, e.connector or "", e.label)))
 
     def services(self, provider: str) -> list[CatalogEntry]:
         """The entries an account of `provider` can switch on, in catalog order."""
@@ -160,15 +177,12 @@ class Catalog:
         """What the user's one Google sign-in asks for: the scopes of every Google entry."""
         return sorted({s for e in self.services("google") for s in e.oauth.scopes})
 
-    @property
-    def native_integrations(self) -> set[str]:
-        return {e.integration for e in self.entries.values() if e.kind == "native"}
 
 
 def _validate_native(entry: CatalogEntry) -> None:
-    if entry.integration not in CONNECTORS:
-        raise CatalogError(f"unknown native integration '{entry.integration}' (known: {', '.join(sorted(CONNECTORS))})")
-    connector = load_connector(entry.integration)
+    if entry.connector not in CONNECTORS:
+        raise CatalogError(f"unknown connector '{entry.connector}' (known: {', '.join(sorted(CONNECTORS))})")
+    connector = load_connector(entry.connector)
     if entry.backend not in connector.BACKENDS:
         raise CatalogError(f"backend: one of {', '.join(sorted(connector.BACKENDS))}")
     if entry.capabilities:
@@ -204,8 +218,8 @@ def load(directory: Path) -> Catalog:
         if entry.id != path.stem:
             raise CatalogError(f"{path.name}: id '{entry.id}' must match the file name")
         entries[entry.id] = entry
-    remote = {e.integration for e in entries.values() if e.kind == "remote"}
-    clash = remote & {e.integration for e in entries.values() if e.kind == "native"}
+    clash = {e.default_name for e in entries.values() if e.kind == "remote"} & set(CONNECTORS)
     if clash:
-        raise CatalogError(f"integration names used by native and remote entries: {sorted(clash)}")
+        raise CatalogError(f"remote entries named like a connector: {sorted(clash)} (a remote connection "
+                           f"may not take a connector's name)")
     return Catalog(entries)

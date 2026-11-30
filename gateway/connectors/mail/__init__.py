@@ -8,9 +8,8 @@ from .. import AccountRuntime, ConnectorContext
 from .config import BACKENDS, CAPABILITIES
 from .tools import build_server
 
-INTEGRATION = "mail"
 CHECK = ("list_mailboxes", "mailboxes")      # "Test connection": tool, result list counted
-__all__ = ["BACKENDS", "CAPABILITIES", "CHECK", "INTEGRATION", "build"]
+__all__ = ["BACKENDS", "CAPABILITIES", "CHECK", "build"]
 
 
 def build(accounts: list[AccountRuntime], ctx: ConnectorContext) -> FastMCP:

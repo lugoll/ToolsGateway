@@ -3,7 +3,7 @@ id: icloud-calendar
 label: iCloud Calendar
 description: Read and plan events in iCloud calendars. Never invites anyone.
 kind: native
-integration: calendar
+connector: calendar
 backend: caldav
 settings:
   url: https://caldav.icloud.com/

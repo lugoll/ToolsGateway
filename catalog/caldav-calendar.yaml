@@ -3,7 +3,7 @@ id: caldav-calendar
 label: Other CalDAV calendar
 description: Read and plan events on any CalDAV server. Never invites anyone.
 kind: native
-integration: calendar
+connector: calendar
 backend: caldav
 fields:
   - name: url

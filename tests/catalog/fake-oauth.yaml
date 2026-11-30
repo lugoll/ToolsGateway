@@ -2,7 +2,7 @@
 id: fake-oauth
 label: Fake OAuth server
 kind: remote
-integration: secured
+name: secured
 fields:
   - name: url
     label: URL

@@ -33,8 +33,7 @@ class Approval:
     id: str
     user_id: int
     connection_id: int
-    integration: str
-    tool: str
+    tool: str                                   # the server's own name (no prefix)
     args: dict[str, Any]
     questions: list[str]
     created: float = field(default_factory=time.time)
@@ -55,11 +54,11 @@ class Approvals:
         self._items[user_id] = items
         return items
 
-    def add(self, user_id: int, connection_id: int, integration: str, tool: str, args: dict,
+    def add(self, user_id: int, connection_id: int, tool: str, args: dict,
             questions: list[str]) -> Approval:
         items = [a for a in self._fresh(user_id)
                  if not (a.connection_id == connection_id and a.tool == tool and a.args == args)]
-        approval = Approval(secrets.token_urlsafe(12), user_id, connection_id, integration, tool, dict(args),
+        approval = Approval(secrets.token_urlsafe(12), user_id, connection_id, tool, dict(args),
                             list(questions))
         self._items[user_id] = (items + [approval])[-MAX_PER_USER:]
         return approval
@@ -80,11 +79,11 @@ class ApprovalMiddleware(Middleware):
 
     `direct` makes a plain client to the same server (outbound/remote_mcp.py direct_client)."""
 
-    def __init__(self, approvals: Approvals, user_id: int, connection_id: int, integration: str,
-                 label: str, where: str, direct: Callable[[], Any]):
+    def __init__(self, approvals: Approvals, user_id: int, connection_id: int, label: str, where: str, direct: Callable[[], Any], prefix: str | None = None):
         self.approvals = approvals
+        self.prefix = prefix                       # the agent knows the tool as <prefix>_<name>
         self.direct = direct
-        self.user_id, self.connection_id, self.integration = user_id, connection_id, integration
+        self.user_id, self.connection_id = user_id, connection_id
         self.label, self.where = label, where
 
     async def _declined(self, msg, slot: dict[str, Any]) -> ToolResult:
@@ -112,9 +111,10 @@ class ApprovalMiddleware(Middleware):
             result = await self._declined(msg, slot)
         if not slot["asked"]:
             return result
-        self.approvals.add(self.user_id, self.connection_id, self.integration, msg.name,
+        self.approvals.add(self.user_id, self.connection_id, msg.name,
                            msg.arguments or {}, slot["asked"])
-        hint = (f"{self.label} wants a person to approve this call of {msg.name}. Ask your user to approve it "
+        public = f"{self.prefix}_{msg.name}" if self.prefix else msg.name
+        hint = (f"{self.label} wants a person to approve this call of {public}. Ask your user to approve it "
                 f"at {self.where}, then call again.")
         if getattr(result, "is_error", False) or not getattr(result, "content", None):
             raise ToolError(f"{hint} Nothing was done.")

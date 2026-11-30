@@ -10,7 +10,7 @@
   <label>Kind <select name="kind"><option value="">all</option>
     {% for k, label in (("call", "tool calls"), ("change", "changes"), ("admin", "account")) %}
     <option value="{{ k }}" {% if k == kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <label>Integration <input name="integration" value="{{ integration }}" size="10"></label>
+  <label>Tag <input name="integration" value="{{ integration }}" size="10"></label>
   <button class="secondary">Filter</button>
 </form>
 <section class="card">

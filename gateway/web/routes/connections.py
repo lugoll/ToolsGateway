@@ -15,10 +15,6 @@ from ...storage.connections import Connection, ConnectionSetupError
 from ..common import form, page, web
 
 
-def _default_name(entry) -> str:
-    return entry.id.split("-")[0] if entry.kind == "native" else entry.integration
-
-
 def _load(request: Request, session) -> tuple[Connection, bool]:
     """The connection in the path, and whether the session user owns it."""
     w = web(request)
@@ -39,7 +35,7 @@ async def new(request: Request, session):
     for entry in w.s.catalog:
         if entry.account:                         # switched on under Accounts
             continue
-        groups.setdefault("Other MCP servers" if entry.kind == "remote" else entry.integration.title(),
+        groups.setdefault("Other MCP servers" if entry.kind == "remote" else entry.connector.title(),
                           []).append(entry)
     return w.render(request, "catalog.html", groups=groups)
 
@@ -53,7 +49,7 @@ async def create(request: Request, session):
     if entry.account:
         w.flash(session, f"{entry.label} is switched on under Accounts, after signing in once.")
         return w.redirect(f"/accounts#{entry.account}")
-    values: dict = {"name": _default_name(entry), "label": entry.label}
+    values: dict = {"name": entry.default_name, "label": entry.label}
     if request.method == "POST":
         data = await form(request)
         values = data
@@ -61,10 +57,10 @@ async def create(request: Request, session):
         fields = {f.name: data.get(f.name, "" if f.type != "bool" else "off") for f in entry.fields if not f.secret}
         try:
             c = w.s.connections.create(session.user.id, entry, data.get("name", ""), data.get("label", ""),
-                                       fields, secrets, by=session.user.name)
+                                       fields, secrets, by=session.user.name, tag=data.get("tag", ""))
         except ConnectionSetupError as exc:
             return w.render(request, "connection_new.html", status=400, entry=entry, values=values, error=str(exc))
-        w.s.audit.record(session.user.name, "admin", "connection_created", integration=c.integration,
+        w.s.audit.record(session.user.name, "admin", "connection_created", integration=c.tag,
                          connection=c.name, detail={"catalog": entry.id})
         w.flash(session, f"{c.label} added.")
         return w.redirect(f"/connections/{c.id}")
@@ -83,14 +79,14 @@ async def detail(request: Request, session):
     capabilities = []
     if entry and entry.kind == "native":
         effective = w.s.connections.effective_capabilities(c)
-        known = backend_capabilities(load_connector(c.integration), entry.backend)
+        known = backend_capabilities(load_connector(c.connector), entry.backend)
         capabilities = [(cap, cap in effective) for cap in known]
     return w.render(request, "connection.html", c=c, entry=entry, owner=owner, owner_user=owner_user,
                     secrets=w.s.secrets.describe(c.id), tools=tools, tools_error=tools_error,
                     capabilities=capabilities,
                     approvals=w.s.registry.approvals.for_user(c.user_id, c.id) if owner else [],
                     endpoint=f"{w.s.settings.public_url}/mcp/{owner_user.name}/"
-                                                       f"{c.integration}")
+                                                       f"{c.tag}")
 
 
 @page()
@@ -104,7 +100,7 @@ async def action(request: Request, session):
     owner_user = w.s.users.get(c.user_id)
 
     def audit(action_name: str, **detail):
-        w.s.audit.record(owner_user.name, "admin", action_name, integration=c.integration, connection=c.name,
+        w.s.audit.record(owner_user.name, "admin", action_name, integration=c.tag, connection=c.name,
                          detail={"by": session.user.name, **detail})
 
     if what == "secret":
@@ -127,14 +123,15 @@ async def action(request: Request, session):
         fields = {f.name: data.get(f.name, "" if f.type != "bool" else "off")
                   for f in (entry.fields if entry else []) if not f.secret}
         try:
-            w.s.connections.update(c, label=data.get("label") or c.label, values=fields)
+            w.s.connections.update(c, label=data.get("label") or c.label, values=fields,
+                                   tag=data.get("tag") or c.tag)
         except ConnectionSetupError as exc:
             w.flash(session, str(exc), "error")
             return back
         audit("connection_changed")
         w.flash(session, "Saved.")
     elif what == "capabilities":
-        known = backend_capabilities(load_connector(c.integration), entry.backend if entry else None)
+        known = backend_capabilities(load_connector(c.connector), entry.backend if entry else None)
         chosen = [cap for cap in known if data.get(f"cap_{cap}") == "on"]
         w.s.connections.update(c, capabilities=chosen)
         audit("capabilities_changed", capabilities=chosen)
@@ -170,12 +167,14 @@ async def action(request: Request, session):
         else:
             audit("approval_dismissed", tool=approval.tool)
             w.flash(session, f"Dismissed: {approval.tool}.")
-    elif what in ("enable", "delete") and entry and entry.account:
-        raise HTTPException(400, "switched on and off under Accounts")
+    elif what == "delete" and entry and entry.account:
+        raise HTTPException(400, "switched off under Accounts")
     elif what == "enable":
         c = w.s.connections.update(c, enabled=not c.enabled)
         audit("connection_enabled" if c.enabled else "connection_disabled")
-        w.flash(session, "Enabled." if c.enabled else "Disabled: the agent no longer sees it.")
+        w.flash(session, f"{c.label} enabled." if c.enabled else f"{c.label} disabled: the agent no longer sees it.")
+        if data.get("back") == "overview":
+            return w.redirect(f"/#tag-{c.tag}")
     elif what == "test":
         ok, message = await w.s.registry.test_connection(owner_user, c)
         w.flash(session, ("Works: " if ok else "Failed: ") + message, "ok" if ok else "error")

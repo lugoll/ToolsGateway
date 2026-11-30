@@ -2,7 +2,7 @@
 id: fake-remote
 label: Fake remote
 kind: remote
-integration: tasks
+name: tasks
 fields:
   - name: url
     label: URL

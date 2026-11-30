@@ -3,7 +3,9 @@
 A standalone, multi-user MCP gateway (extracted from `../Scotty2`, history
 kept). An admin creates users; each user connects accounts in a small web UI
 and gets `/mcp/<user>` (meta tools) and `/mcp/<user>/<integration>` (plain
-tools) behind their own bearer tokens. Two kinds of connection: native
+tools; an integration is a tag: every connection with that tag, other sources
+than the first native one prefixed, e.g. `google_`) behind their own bearer
+tokens. Two kinds of connection: native
 connectors (`mail`: IMAP, `calendar`: CalDAV + ICS feeds; all accounts of one
 kind are one tool set) and remote MCP servers proxied over streamable HTTP
 (Todoist; Google's Gmail and Calendar servers, signed in once per user with
@@ -14,7 +16,8 @@ are switched on). Python only, no child processes. Full reference: `README.md`.
 
 - `gateway/`: `settings.py`, `app.py`, `cli.py`, and the packages `catalog/`,
   `storage/` (SQLite, crypto, secrets, connections, audit), `auth/`, `mcp/`
-  (per-user runtimes, routing, meta tools, filters), `connectors/<name>/`,
+  (`registry.py` builds per-user runtimes, `runtime.py` serves them as tags of
+  sources; routing, meta tools, filters, approvals), `connectors/<name>/`,
   `outbound/` (remote MCP proxy, OAuth), `web/` (routes, templates, static)
 - `catalog/*.yaml`: what users can connect (format: `catalog/README.md`)
 - `deploy/`: example compose file + Caddyfile for the Pi (`tools.pi.home`)

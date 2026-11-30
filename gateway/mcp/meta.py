@@ -2,8 +2,8 @@
 
 For agents that should see four tools instead of all of them. The same tools
 remain directly reachable on /mcp/<user>/<integration>; both paths go through
-the integration's own FastMCP instance, so filters, capabilities and the audit
-log apply either way.
+each source's own FastMCP instance, so filters, capabilities, approvals and the
+audit log apply either way.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from pydantic import Field
 from ..connectors import READ, hints
 
 if TYPE_CHECKING:
-    from .registry import UserRuntime
+    from .runtime import UserRuntime
 
 META_TOOLS = ("list_integrations", "search_tools", "describe_tool", "call_tool")
 
@@ -70,7 +70,9 @@ def build_meta(runtime: UserRuntime) -> FastMCP:
 
     @mcp.tool(annotations=READ)
     async def list_integrations() -> dict:
-        """The connected integrations, their accounts and whether they are working."""
+        """The connected integrations (tags such as mail or calendar): their accounts, their sources and
+        whether they are working. Tools of a source with a prefix are named <prefix>_<tool>
+        (google_search_threads next to the native search_emails)."""
         status = await runtime.status()
         return {"integrations": [{"integration": name, **info} for name, info in status["integrations"].items()]}
 

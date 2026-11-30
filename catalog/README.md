@@ -6,7 +6,11 @@ connection stored in the database. The catalog itself holds no secrets and no
 per-user values. It is validated at start (`gateway check`); a broken file stops
 the gateway with a message naming it.
 
-There are two kinds of entry.
+There are two kinds of entry. Every connection has a **tag**, the user may
+change it: all connections with the same tag are served together at
+`/mcp/<user>/<tag>`. One source per tag is unprefixed (a native connector
+first); the others are `<prefix>_<tool>`, with `prefix` (remote entries; kept
+even when alone in the tag) or else the connector or connection name.
 
 ## `kind: native`: an account of a native connector
 
@@ -15,7 +19,9 @@ id: icloud-mail
 label: iCloud Mail
 description: Read, file and draft mail in an iCloud mailbox.
 kind: native
-integration: mail          # connector in gateway/connectors/ (mail, calendar)
+connector: mail            # in gateway/connectors/ (mail, calendar); also the default tag
+# name: icloud             # optional: default connection name (else the id's first part)
+# tag: personal            # optional: default tag (else the connector)
 backend: imap              # protocol the connector speaks for this provider
 settings:                  # fixed values, not asked
   host: imap.mail.me.com
@@ -27,8 +33,8 @@ capabilities:
   default: [read, mark_read, draft, move]   # what the agent may do; the user can change it
 ```
 
-All of a user's connections with the same `integration` are the accounts of one
-tool set (`/mcp/<user>/mail`); tools take an `account` argument. What a
+A user's connections of one connector with the same tag are the accounts of
+one tool set (`/mcp/<user>/mail`); tools take an `account` argument. What a
 connector reads from `settings` + `fields` is listed in its `config.py`
 (mail: `gateway/connectors/mail/config.py`, calendar: `gateway/connectors/calendar/config.py`).
 `capabilities` must be a subset of the connector's `CAPABILITIES`.
@@ -39,7 +45,9 @@ connector reads from `settings` + `fields` is listed in its `config.py`
 id: todoist
 label: Todoist
 kind: remote
-integration: todoist       # default path name; the user may choose another
+# name: todoist            # optional: default connection name (else the id); may not be a connector's
+# tag: tasks               # optional: default tag (else the connection's name)
+# prefix: todo             # optional: its tools as todo_<tool> in its tag, always
 url: https://ai.todoist.net/mcp   # or a field named `url`
 headers:                   # optional; {name} is replaced by a field value
   Authorization: "Bearer {token}"
@@ -61,7 +69,7 @@ placeholder has no value (an optional token left empty) is not sent.
 With `provider: google` the entry belongs to the user's Google account and
 needs `service` (`Mail`, `Calendar`): the name of its switch on the Accounts
 page. Such entries are not offered under "Add connection"; switching one on
-creates its connection (named after `integration`), switching it off disables
+creates its connection (named `name`, tagged `tag`), switching it off disables
 it. `scopes` must be granted by the one Google sign-in, which asks for the
 scopes of all Google entries.
 

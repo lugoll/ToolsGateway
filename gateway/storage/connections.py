@@ -1,6 +1,10 @@
-"""Connections: catalog entries a user has set up, with their settings and secrets.
+"""Connections: catalog entries a user has set up, with their settings, secrets and tag.
 
-Changes notify listeners (the MCP registry rebuilds that user's tool sets).
+A native connection belongs to a connector (mail, calendar): its accounts are
+named uniquely per connector. A remote connection has no connector; remote
+names are unique per user and may not be a connector's name (in a tag, a
+source is known by its connector or connection name). Changes notify
+listeners (the MCP registry rebuilds that user's tool sets).
 """
 from __future__ import annotations
 
@@ -10,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..catalog import Catalog, CatalogEntry
+from ..connectors import CONNECTORS, load_connector
 from .db import Database, now
 from .secrets import SecretStore
 
@@ -25,13 +30,14 @@ class Connection:
     id: int
     user_id: int
     catalog_id: str
-    integration: str
+    connector: str                 # native: mail, calendar, ...; remote: ""
     name: str
     label: str
     settings: dict
     capabilities: list[str] | None
     tools: dict = field(default_factory=dict)
     enabled: bool = True
+    tag: str = ""                  # served at /mcp/<user>/<tag>, with every connection of that tag
     created: str = ""
     updated: str = ""
 
@@ -48,11 +54,18 @@ def _conn(row) -> Connection | None:
     if row is None:
         return None
     return Connection(id=row["id"], user_id=row["user_id"], catalog_id=row["catalog_id"],
-                      integration=row["integration"], name=row["name"], label=row["label"],
+                      connector=row["connector"], name=row["name"], label=row["label"],
                       settings=json.loads(row["settings"]),
                       capabilities=json.loads(row["capabilities"]) if row["capabilities"] else None,
-                      tools=json.loads(row["tools"]), enabled=bool(row["enabled"]),
+                      tools=json.loads(row["tools"]), enabled=bool(row["enabled"]), tag=row["tag"],
                       created=row["created"], updated=row["updated"])
+
+
+def _tag(tag: str) -> str:
+    tag = tag.strip().lower()
+    if not NAME_RE.match(tag):
+        raise ConnectionSetupError("tags are lowercase letters, digits and '-', starting with a letter")
+    return tag
 
 
 def _coerce(entry: CatalogEntry, values: dict) -> dict:
@@ -87,6 +100,17 @@ class Connections:
         self.secrets = secrets
         self.catalog = catalog
         self._listeners: list[Callable[[int], None]] = []
+        self._upgrade_rows()
+
+    def _upgrade_rows(self) -> None:
+        """Rows from before tags (migration 003): their default tag, and no connector if remote
+        (the old `integration` column held a remote connection's name)."""
+        for row in self.db.all("SELECT id, catalog_id, connector, name FROM connections WHERE tag = ''"):
+            entry = self.catalog.get(row["catalog_id"])
+            remote = entry is not None and entry.kind == "remote"
+            tag = entry.default_tag(row["name"]) if entry else row["connector"]
+            self.db.execute("UPDATE connections SET tag = ?, connector = ? WHERE id = ?",
+                            (tag, "" if remote else row["connector"], row["id"]))
 
     def on_change(self, listener: Callable[[int], None]) -> None:
         self._listeners.append(listener)
@@ -102,20 +126,21 @@ class Connections:
 
     def for_user(self, user_id: int) -> list[Connection]:
         return [_conn(r) for r in self.db.all(
-            "SELECT * FROM connections WHERE user_id = ? ORDER BY integration, name", (user_id,))]
+            "SELECT * FROM connections WHERE user_id = ? ORDER BY tag, connector, name", (user_id,))]
 
     # --------------------------------------------------------------- writes
     def create(self, user_id: int, entry: CatalogEntry, name: str, label: str, values: dict,
-               secrets: dict[str, str], by: str) -> Connection:
+               secrets: dict[str, str], by: str, tag: str = "") -> Connection:
         name = name.strip().lower()
         if not NAME_RE.match(name):
             raise ConnectionSetupError("names are lowercase letters, digits and '-', starting with a letter")
-        integration = entry.integration if entry.kind == "native" else name
-        if entry.kind == "remote" and name in self.catalog.native_integrations:
-            raise ConnectionSetupError(f"'{name}' is the name of a built-in integration; pick another")
-        if self.db.one("SELECT 1 FROM connections WHERE user_id = ? AND integration = ? AND name = ?",
-                       (user_id, integration, name)):
-            raise ConnectionSetupError(f"you already have a connection named '{name}' in {integration}")
+        tag = _tag(tag or entry.default_tag(name))
+        connector = entry.connector if entry.kind == "native" else ""
+        if not connector and name in CONNECTORS:
+            raise ConnectionSetupError(f"'{name}' is the name of a connector; pick another")
+        if self.db.one("SELECT 1 FROM connections WHERE user_id = ? AND connector = ? AND name = ?",
+                       (user_id, connector, name)):
+            raise ConnectionSetupError(f"you already have a {connector or 'remote'} connection named '{name}'")
         settings = _coerce(entry, values)
         missing = [f.label for f in entry.secret_fields if f.required and not secrets.get(f.name)]
         if missing:
@@ -123,9 +148,9 @@ class Connections:
         stamp = now()
         with self.db.transaction() as conn:
             cur = conn.execute(
-                "INSERT INTO connections (user_id, catalog_id, integration, name, label, settings, created, updated) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (user_id, entry.id, integration, name, label.strip() or entry.label, json.dumps(settings),
+                "INSERT INTO connections (user_id, catalog_id, connector, name, label, settings, tag, created, "
+                "updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (user_id, entry.id, connector, name, label.strip() or entry.label, json.dumps(settings), tag,
                  stamp, stamp))
             cid = cur.lastrowid
         for f in entry.secret_fields:
@@ -136,17 +161,18 @@ class Connections:
 
     def update(self, c: Connection, *, label: str | None = None, values: dict | None = None,
                capabilities: list[str] | None = None, tools: dict | None = None,
-               enabled: bool | None = None) -> Connection:
+               enabled: bool | None = None, tag: str | None = None) -> Connection:
         entry = self.catalog.get(c.catalog_id)
+        tag = c.tag if tag is None else _tag(tag)
         settings = c.settings if values is None or entry is None else _coerce(entry, {**c.settings, **values})
         self.db.execute(
-            "UPDATE connections SET label = ?, settings = ?, capabilities = ?, tools = ?, enabled = ?, updated = ? "
-            "WHERE id = ?",
+            "UPDATE connections SET label = ?, settings = ?, capabilities = ?, tools = ?, enabled = ?, tag = ?, "
+            "updated = ? WHERE id = ?",
             ((label or c.label).strip(), json.dumps(settings),
              json.dumps(sorted(capabilities)) if capabilities is not None else
              (json.dumps(c.capabilities) if c.capabilities is not None else None),
              json.dumps(tools if tools is not None else c.tools),
-             int(c.enabled if enabled is None else enabled), now(), c.id))
+             int(c.enabled if enabled is None else enabled), tag, now(), c.id))
         self._changed(c.user_id)
         return self.get(c.id)
 
@@ -169,5 +195,4 @@ class Connections:
         entry = self.catalog.get(c.catalog_id)
         if entry and entry.capabilities:
             return set(entry.capabilities.default)
-        from ..connectors import load_connector
-        return set(load_connector(c.integration).CAPABILITIES) if entry and entry.kind == "native" else set()
+        return set(load_connector(c.connector).CAPABILITIES) if c.connector else set()

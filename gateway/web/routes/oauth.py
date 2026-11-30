@@ -9,17 +9,18 @@ from ...outbound.oauth.google import TOKEN as GOOGLE_TOKEN
 from ...outbound.oauth.google import GoogleAuthError
 from ...outbound.oauth.mcp import McpAuthError
 from ...outbound.remote_mcp import render_headers
-from ..common import form, page, web
+from ..common import page, web
 
 
-def _owned(request: Request, session, provider: str):
+def _mcp_connection(request: Request, session):
+    """The session user's connection in the path, if its entry uses MCP OAuth."""
     w = web(request)
     try:
         c = w.s.connections.get(int(request.path_params["cid"]), user_id=session.user.id)
     except ValueError:
         c = None
     entry = w.s.catalog.get(c.catalog_id) if c else None
-    if c is None or entry is None or entry.oauth is None or entry.oauth.provider != provider:
+    if c is None or entry is None or entry.oauth is None or entry.oauth.provider != "mcp":
         raise HTTPException(404, "no such connection")
     return c, entry
 
@@ -62,7 +63,7 @@ async def google_callback(request: Request):
 @page()
 async def mcp_start(request: Request, session):
     w = web(request)
-    c, entry = _owned(request, session, "mcp")
+    c, entry = _mcp_connection(request, session)
     values = {**entry.settings, **c.settings}
     url = entry.url or values.get("url")
     headers = render_headers(entry, values, w.s.secrets.all(c.id))
@@ -88,7 +89,7 @@ async def mcp_callback(request: Request):
     c = w.s.connections.get(cid, user_id=user_id)
     if user and c:
         w.s.registry.invalidate(user.id)            # tokens were stored by the provider directly
-        w.s.audit.record(user.name, "admin", "oauth_connected", integration=c.integration, connection=c.name,
+        w.s.audit.record(user.name, "admin", "oauth_connected", integration=c.tag, connection=c.name,
                          detail={"provider": "mcp"})
     return w.render(request, "oauth_done.html", ok=True, message=f"Connected, {n} tools available.", cid=cid)
 

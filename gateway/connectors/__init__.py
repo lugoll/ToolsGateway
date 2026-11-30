@@ -1,18 +1,17 @@
-"""Native connectors: integrations implemented here instead of proxied.
+"""Native connectors: tool sets implemented here instead of proxied.
 
 A connector is a package in this directory that exposes
 
-    INTEGRATION: str              the path segment, /mcp/<user>/<INTEGRATION>
     BACKENDS: set[str]            provider protocols it speaks (imap, caldav, ...)
     CAPABILITIES: tuple[str, ...] what an account may allow (read, move, ...)
     BACKEND_CAPABILITIES: dict    optional: {backend: capabilities} for backends that can do less
     CHECK: (tool, key)            "Test connection" calls tool(account=...) and counts result[key]
     build(accounts: list[AccountRuntime], ctx: ConnectorContext) -> FastMCP
-        one tool set over all of a user's accounts of this integration; tools
-        take an `account` argument where the user has more than one
+        one tool set over a user's accounts of this connector in one tag;
+        tools take an `account` argument where the user has more than one
 
-Register it in CONNECTORS below; catalog entries with `kind: native` and
-`integration: <name>` then describe accounts for it. Secrets arrive decrypted
+Register it in CONNECTORS below (the key is its name); catalog entries with
+`kind: native` and `connector: <name>` then describe accounts for it. Secrets arrive decrypted
 in AccountRuntime.secrets. Every change a tool makes to a mailbox, calendar,
 ... goes through ctx.record_change, which lands in the audit log.
 """
@@ -34,7 +33,7 @@ CONNECTORS = {
 
 @dataclass
 class AccountRuntime:
-    """One connection of a native integration, ready to use."""
+    """One connection of a native connector, ready to use."""
     name: str                         # connection name, the `account` argument
     label: str
     backend: str
@@ -49,7 +48,6 @@ class AccountRuntime:
 @dataclass
 class ConnectorContext:
     user: str
-    integration: str
     log: logging.Logger
     # (account, action, fields): one entry per change a tool made
     record_change: Callable[[str, str, dict], None] = lambda account, action, fields: None

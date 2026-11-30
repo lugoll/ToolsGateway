@@ -45,16 +45,14 @@ def test_rotation(settings):
     c = s.connections.create(user.id, s.catalog.get("icloud-mail"), "icloud", "", {"email": "a@icloud.com"},
                              {"password": "pw-1"}, by="lukas")
     s.secrets.set_user(user.id, "google_client_secret", "gcs", by="lukas")
-    s.secrets.set_instance("example", "instance-value", by="admin")
     s.db.close()
     rotated = dataclasses.replace(settings, master_key=OTHER, master_key_old=settings.master_key)
     s = Services.open(rotated)
-    assert s.secrets.rotate() == 3
+    assert s.secrets.rotate() == 2
     s.db.close()
     s = Services.open(dataclasses.replace(rotated, master_key_old=None))     # old key gone
     assert s.secrets.get(c.id, "password") == "pw-1"
     assert s.secrets.get_user(user.id, "google_client_secret") == "gcs"
-    assert s.secrets.get_instance("example") == "instance-value"
 
 
 def test_connections_validate_and_keep_secrets_write_only(services):
@@ -93,3 +91,28 @@ def test_audit_buffer_and_retention(services):
     services.db.execute("UPDATE audit SET ts = '2000-01-01T00:00:00+00:00' WHERE action = 'tool7'")
     assert audit.prune() == 3                       # one too old, two over the row limit
     assert [e.action for e in audit.query()] == ["tool6", "tool5", "tool4", "tool3", "tool2"]
+
+
+def test_upgrade_to_tags(settings, tmp_path, monkeypatch):
+    """A 0.3/0.4.0 database: `integration` was the path (connector, or a remote connection's name)."""
+    import shutil
+
+    from gateway.storage import db as db_mod
+    old = tmp_path / "old-migrations"
+    old.mkdir()
+    for f in sorted(db_mod.MIGRATIONS.glob("00[12]_*.sql")):
+        shutil.copy(f, old / f.name)
+    monkeypatch.setattr(db_mod, "MIGRATIONS", old)
+    db = db_mod.Database(settings.db_path)
+    db.execute("INSERT INTO users (id, name, role, created) VALUES (1, 'lukas', 'user', 'x')")
+    for catalog_id, integration, name in (("icloud-mail", "mail", "icloud"), ("todoist", "todoist", "todoist"),
+                                          ("gmail-mcp", "googlemail", "googlemail"), ("remote-mcp", "mail2", "mail2")):
+        db.execute("INSERT INTO connections (user_id, catalog_id, integration, name, label, settings, created, "
+                   "updated) VALUES (1, ?, ?, ?, ?, '{}', 'x', 'x')", (catalog_id, integration, name, name))
+    db.close()
+    monkeypatch.undo()
+    s = Services.open(settings)
+    got = {c.name: (c.connector, c.tag) for c in s.connections.for_user(1)}
+    assert got == {"icloud": ("mail", "mail"), "todoist": ("", "todoist"), "googlemail": ("", "mail"),
+                   "mail2": ("", "mail2")}
+    assert s.db.one("SELECT name FROM sqlite_master WHERE name = 'instance_secrets'") is None

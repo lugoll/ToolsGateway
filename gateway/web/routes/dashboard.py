@@ -1,74 +1,31 @@
-"""The start page: the user's endpoints, integrations and connections; tokens; the audit log."""
+"""The Overview: waiting approvals, the endpoint for all tools, and one card per tag with its
+endpoint and connections (status and an on/off switch each)."""
 from __future__ import annotations
 
-from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.routing import Route
 
-from ..common import form, page, web
+from ..common import page, web
 
 
 @page()
 async def dashboard(request: Request, session):
+    """One card per tag with its endpoint and connections (each with a switch); waiting approvals on top."""
     w = web(request)
     user = session.user
-    runtime = await w.s.registry.get(user)
-    status = await runtime.status()
-    connections, from_accounts = [], []
+    status = await (await w.s.registry.get(user)).status()
+    tags: dict[str, list] = {}
     for c in w.s.connections.for_user(user.id):
-        entry = w.s.catalog.get(c.catalog_id)
-        (from_accounts if entry and entry.account else connections).append(c)
+        tags.setdefault(c.tag, []).append(c)
+    connections = {c.id: c for group in tags.values() for c in group}
+    waiting: dict[int, int] = {}
+    for a in w.s.registry.approvals.for_user(user.id):
+        waiting[a.connection_id] = waiting.get(a.connection_id, 0) + 1
     base = f"{w.s.settings.public_url}/mcp/{user.name}"
-    return w.render(request, "dashboard.html", base=base, integrations=status["integrations"],
-                    connections=connections, catalog=w.s.catalog,
-                    from_accounts=[c for c in from_accounts if c.enabled],
-                    approvals=w.s.registry.approvals.for_user(user.id))
+    return w.render(request, "dashboard.html", base=base, catalog=w.s.catalog,
+                    tags=sorted(tags.items()), integrations=status["integrations"],
+                    states=status["connections"],
+                    waiting=[(connections[cid], n) for cid, n in waiting.items() if cid in connections])
 
 
-@page()
-async def tokens(request: Request, session):
-    w = web(request)
-    user = session.user
-    created = None
-    if request.method == "POST":
-        data = await form(request)
-        if data.get("action") == "create":
-            created, row = w.s.tokens.create(user.id, data.get("label", ""))
-            w.s.audit.record(user.name, "admin", "token_created", detail={"label": row.label, "prefix": row.prefix})
-        elif data.get("action") == "revoke":
-            try:
-                token_id = int(data.get("id", ""))
-            except ValueError:
-                raise HTTPException(400, "bad token id") from None
-            if w.s.tokens.revoke(user.id, token_id):
-                w.s.audit.record(user.name, "admin", "token_revoked", detail={"id": token_id})
-                w.flash(session, "Token revoked.")
-            return w.redirect("/tokens")
-    return w.render(request, "tokens.html", tokens=w.s.tokens.for_user(user.id), created=created,
-                    base=f"{w.s.settings.public_url}/mcp/{user.name}")
-
-
-@page()
-async def audit(request: Request, session):
-    w = web(request)
-    me = session.user
-    who = request.query_params.get("user") if me.is_admin else me.name
-    try:
-        before = int(request.query_params.get("before") or 0) or None
-    except ValueError:
-        before = None
-    entries = w.s.audit.query(user=who or None, kind=request.query_params.get("kind") or None,
-                              integration=request.query_params.get("integration") or None,
-                              before=before, limit=100)
-    return w.render(request, "audit.html", entries=entries, who=who or "",
-                    kind=request.query_params.get("kind") or "",
-                    integration=request.query_params.get("integration") or "",
-                    users=[u.name for u in w.s.users.all()] if me.is_admin else [],
-                    next_before=entries[-1].id if len(entries) == 100 else None)
-
-
-routes = [
-    Route("/", dashboard),
-    Route("/tokens", tokens, methods=["GET", "POST"]),
-    Route("/audit", audit),
-]
+routes = [Route("/", dashboard)]

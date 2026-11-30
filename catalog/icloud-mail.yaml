@@ -3,7 +3,7 @@ id: icloud-mail
 label: iCloud Mail
 description: Read, file and draft mail in an iCloud mailbox. Nothing is ever sent.
 kind: native
-integration: mail
+connector: mail
 backend: imap
 settings:
   host: imap.mail.me.com

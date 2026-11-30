@@ -90,7 +90,7 @@ def cmd_check(args) -> int:
     print(f"database {settings.db_path}: ok, key {s.secrets.vault.current}")
     print(f"catalog {settings.catalog_dir}: {len(s.catalog.entries)} entries")
     for e in s.catalog:
-        print(f"  {e.id:<20} {e.kind:<7} {e.integration:<10} {e.label}")
+        print(f"  {e.id:<20} {e.kind:<7} {e.connector or e.default_name:<14} {e.label}")
     users = s.users.all()
     print(f"users: {', '.join(f'{u.name} ({u.role})' for u in users) or 'none yet'}")
     return 0

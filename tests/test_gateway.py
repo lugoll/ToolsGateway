@@ -160,7 +160,7 @@ async def test_remote_tool_list_is_cached_per_runtime(services, world):
     s = services
     lukas = world["lukas"]
     rt = await s.registry.get(lukas)
-    upstream = rt.integrations["tasks"].server
+    upstream = rt.integrations["tasks"].sources[0].server
     fetches = []
     real = upstream.list_tools
 
@@ -183,8 +183,58 @@ async def test_remote_tool_list_is_cached_per_runtime(services, world):
     await s.registry.close()
 
 
-def test_remote_name_cannot_shadow_native_integration(services, world):
+def test_remote_name_cannot_be_a_connector(services, world):
     from gateway.storage.connections import ConnectionSetupError
-    with pytest.raises(ConnectionSetupError, match="built-in integration"):
+    with pytest.raises(ConnectionSetupError, match="name of a connector"):
         services.connections.create(world["lukas"].id, services.catalog.get("remote-mcp"), "mail", "x",
                                     {"url": "https://x.org/mcp"}, {}, by="lukas")
+
+
+def test_tags_put_sources_together(services, world, serve, remote):
+    """A tag is one tool set: native tools unprefixed, the others as <prefix>_<tool>, on every path."""
+    s, lukas, lk = services, world["lukas"], world["lukas_token"]
+    tasks = next(c for c in s.connections.for_user(lukas.id) if c.name == "tasks")
+    s.connections.update(tasks, tag="mail")                                  # join the native mail tools
+    s.connections.create(lukas.id, s.catalog.get("fake-prefixed-remote"), "pre1", "P", {"url": remote}, {},
+                         by="lukas")                                         # default tag "solo", prefix kept
+    base = serve(create_app(s))
+    names, result = asyncio.run(mcp_client_call(f"{base}/mcp/lukas/mail", lk, "tasks_hello", {"name": "x"}))
+    assert set(mail_tools.TOOLS) | {"tasks_hello"} == set(names)
+    assert "hi x" in result.content[0].text
+    names, _ = asyncio.run(mcp_client_call(f"{base}/mcp/lukas/solo", lk))
+    assert names == ["pre_hello"]                                            # alone, still prefixed
+    assert httpx.post(f"{base}/mcp/lukas/tasks", headers=auth(lk), json={}).status_code == 404
+    _, result = asyncio.run(mcp_client_call(f"{base}/mcp/lukas", lk, "call_tool",
+                                            {"integration": "mail", "tool": "tasks_hello",
+                                             "arguments": {"name": "m"}}))
+    assert "hi m" in result.content[0].text
+    r = httpx.post(f"{base}/api/v1/lukas/tool-invocations", headers=auth(lk),
+                   json={"tool": "solo/pre_hello", "args": {"name": "r"}})
+    assert r.status_code == 200 and "hi r" in r.json()["result"]["content"][0]["text"]
+    status = httpx.get(f"{base}/api/v1/lukas/status", headers=auth(lk)).json()
+    assert set(status["integrations"]) == {"mail", "solo"}
+    assert status["integrations"]["mail"]["sources"]["tasks"]["prefix"] == "tasks"
+    assert status["connections"][str(tasks.id)] == {"integration": "mail", "prefix": "tasks", "status": "ok",
+                                                    "tools": 1}
+    calls = [e for e in s.audit.query(user="lukas", kind="call") if e.connection == "tasks"]
+    assert calls and all(e.integration == "mail" and e.action == "hello" for e in calls)
+
+
+async def test_two_connectors_in_one_tag(services, world):
+    """Both have list_accounts: the first connector stays unprefixed, the second gets its name."""
+    s, lukas = services, world["lukas"]
+    s.connections.create(lukas.id, s.catalog.get("icloud-calendar"), "icloud", "iCloud Cal",
+                         {"username": "l@icloud.com"}, {"password": "pw"}, by="lukas", tag="mail")
+    rt = await s.registry.get(lukas)
+    tools, errors = await rt.tool_index("mail")
+    names = {t["name"] for t in tools}
+    assert not errors and "list_events" in names and "mail_list_accounts" in names and "list_accounts" in names
+    assert "mail_search_emails" in names
+    await s.registry.close()
+
+
+def test_tags_are_validated(services, world):
+    from gateway.storage.connections import ConnectionSetupError
+    tasks = next(c for c in services.connections.for_user(world["lukas"].id) if c.name == "tasks")
+    with pytest.raises(ConnectionSetupError, match="tags are"):
+        services.connections.update(tasks, tag="Not OK")

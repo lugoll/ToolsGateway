@@ -9,7 +9,11 @@
   <form method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Name <input name="name" value="{{ values.name }}" pattern="[a-z][a-z0-9\-]{0,31}" required>
-      <small class="muted">{% if entry.kind == "native" %}How the agent names this account (the <code>account</code> argument).{% else %}The path: /mcp/{{ me.name }}/<em>name</em>.{% endif %}</small>
+      <small class="muted">{% if entry.kind == "native" %}How the agent names this account (the <code>account</code> argument).{% else %}Identifies the connection; the default tag.{% endif %}</small>
+    </label>
+    <label>Tag <input name="tag" value="{{ values.tag }}" pattern="[a-z][a-z0-9\-]{0,31}"
+      placeholder="{{ entry.tag or (entry.connector if entry.kind == 'native' else 'same as the name') }}">
+      <small class="muted">Served at /mcp/{{ me.name }}/<em>tag</em>, together with every other connection of that tag{% if entry.prefix %} (its tools as <code>{{ entry.prefix }}_…</code>){% endif %}.</small>
     </label>
     <label>Label <input name="label" value="{{ values.label }}"></label>
     {% for f in entry.fields %}
