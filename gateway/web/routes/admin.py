@@ -67,7 +67,7 @@ async def user(request: Request, session):
 @page(admin=True)
 async def settings(request: Request, session):
     """What the instance tells the admin: the OAuth redirect address of remote MCP servers.
-    (Google clients are per user now: Account → Google.)"""
+    (Google clients are per user now: Accounts → Google.)"""
     w = web(request)
     return w.render(request, "admin_settings.html", redirect_uri=f"{w.s.settings.public_url}/oauth/mcp/callback")
 

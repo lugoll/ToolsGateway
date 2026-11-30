@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Accounts · Tools Gateway{% endblock %}
+{% block content %}
+<h1>Accounts</h1>
+<p class="muted">Accounts you sign in to once. Choose here what the agent may use from each; there is nothing
+  to set up under <a href="/connections/new">Add connection</a> for them.</p>
+
+{% macro google_steps() %}
+<ol class="steps">
+  <li>Open Google's <a href="{{ google.docs_url }}" target="_blank" rel="noopener noreferrer">quick setup for
+    personal use</a> and create a client of type <em>Web application</em>, with
+    <em>Use this client for an AI-powered agent</em> ticked. Enter there:
+    <p>Authorized JavaScript origins<br><code>{{ google.origin }}</code></p>
+    <p>Authorized redirect URIs<br><code>{{ google.redirect_uri }}</code></p>
+    <p class="muted">Using the gateway at another address too (local and on the Pi)? Add that address's values as
+      well; one client can hold several.</p></li>
+  <li>Enter the client ID and secret Google shows:
+    <form method="post" action="/accounts/google">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="action" value="client">
+      <label>Client ID <input name="client_id" autocomplete="off"
+        placeholder="{{ 'set ' ~ google.stored.google_client_id.updated[:10] if 'google_client_id' in google.stored else 'not set' }}"></label>
+      <label>Client secret <input name="client_secret" type="password" autocomplete="off"
+        placeholder="{{ 'set ' ~ google.stored.google_client_secret.updated[:10] if 'google_client_secret' in google.stored else 'not set' }}"></label>
+      <button>Save</button>
+    </form></li>
+  <li>{% if google.client_set %}<a class="button" href="/oauth/google/start">{{ "Reconnect" if google.signed_in else "Connect" }} with Google</a>
+    {% else %}<span class="muted">Connect with Google (after step 2)</span>{% endif %}
+    <p class="muted">Allow every requested access. Google comes back here on its own.</p></li>
+</ol>
+{% endmacro %}
+
+<section class="card" id="google">
+  <h2>Google
+    {% if google.signed_in %}<span class="pill ok">connected</span>
+    {% elif google.client_set %}<span class="pill off">not connected</span>
+    {% else %}<span class="pill off">not set up</span>{% endif %}</h2>
+
+  {% if google.signed_in %}
+  <p>Signed in as <code>{{ google.signed_in.email }}</code>
+    <span class="muted">since {{ google.stored.google_token.updated[:10] }}</span></p>
+
+  <h3>What the agent may use</h3>
+  <form method="post" action="/accounts/google">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="services">
+    <ul class="choices">
+      {% for s in google.services %}
+      <li>
+        <label class="check"><input type="checkbox" name="service_{{ s.entry.id }}" {% if s.on %}checked{% endif %}>
+          <strong>{{ s.entry.oauth.service }}</strong></label>
+        <span class="muted">{{ s.entry.description }}</span>
+        <span>
+          {% if s.on and s.missing %}<span class="pill error">missing access</span>
+            <span class="muted">{{ s.missing | join(", ") }}: reconnect and allow it</span>
+          {% elif s.on and s.info and s.info.status == "ok" %}<span class="pill ok">on</span>
+            <span class="muted">{{ s.info.tools }} tools at <code>/{{ s.c.integration }}</code></span>
+          {% elif s.on and s.info and s.info.status == "error" %}<span class="pill error">error</span>
+            <span class="muted">{{ s.info.error }}</span>
+          {% elif s.on and s.info %}<span class="pill off">off</span> <span class="muted">{{ s.info.reason }}</span>
+          {% elif s.on %}<span class="pill">on</span>
+          {% else %}<span class="pill off">off</span>{% endif %}
+          {% if s.waiting %}<a class="pill change" href="/connections/{{ s.c.id }}#approvals">{{ s.waiting }} waiting for your approval</a>{% endif %}
+          {% if s.c %}<a href="/connections/{{ s.c.id }}">Choose tools</a>{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    <p><button>Save</button></p>
+  </form>
+
+  <details>
+    <summary>Google client and sign-in</summary>
+    {{ google_steps() }}
+    <div class="row">
+      <form method="post" action="/accounts/google"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="disconnect"><button class="secondary">Disconnect</button></form>
+      <form method="post" action="/accounts/google"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="remove"><button class="secondary">Remove client and sign-in</button></form>
+    </div>
+    <p class="muted">Disconnecting here does not revoke the access at Google; do that under
+      <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">Google Account → Third-party apps</a>.</p>
+  </details>
+
+  {% else %}
+  <p class="muted">Gmail and Google Calendar run through Google's own MCP servers, with your own OAuth client.
+    You sign in once, then choose here what the agent may use.</p>
+  {{ google_steps() }}
+  {% if google.client_set %}
+  <form method="post" action="/accounts/google"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="remove"><button class="secondary">Remove client</button></form>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

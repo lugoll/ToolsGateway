@@ -32,10 +32,11 @@ from ..catalog import Catalog
 from ..connectors import AccountRuntime, ConnectorContext, load_connector
 from ..outbound.oauth.google import GoogleBearerAuth, GoogleOAuth
 from ..outbound.oauth.mcp import McpOAuth
-from ..outbound.remote_mcp import build_proxy, render_headers
+from ..outbound.remote_mcp import CALL, build_proxy, direct_client, render_headers
 from ..storage.audit import AuditLog
 from ..storage.connections import Connection, Connections
 from ..storage.crypto import CryptoError
+from .approvals import Approval, ApprovalMiddleware, Approvals
 from .audit import AuditMiddleware
 from .filters import ToolFilter
 
@@ -62,6 +63,7 @@ class Integration:
     timeout: float = 60.0
     filter: ToolFilter | None = None            # remote only
     raw: FastMCP | None = None                  # remote only: the proxy before the filter (UI tool list)
+    direct: Any = None                          # remote only: () -> Client, for repeating approved calls
 
 
 @dataclass
@@ -232,6 +234,7 @@ class Registry:
         self._stale: set[int] = set()
         self._locks: dict[int, asyncio.Lock] = {}
         self._retiring: set[asyncio.Task] = set()
+        self.approvals = Approvals()                 # calls waiting for the user's approval, in memory
         connections.on_change(self.invalidate)
 
     def invalidate(self, user_id: int) -> None:
@@ -290,6 +293,34 @@ class Registry:
         except Exception as exc:  # noqa: BLE001 - shown to the user
             return False, describe(exc)
 
+    async def approve(self, user: User, approval: Approval) -> tuple[bool, str]:
+        """Repeat a waiting call, answering the server's question with the catalog's `allow`."""
+        c = self.connections.get(approval.connection_id, user_id=user.id)
+        entry = self.catalog.get(c.catalog_id) if c else None
+        if entry is None or entry.approvals is None:
+            return False, "this connection takes no approvals"
+        runtime = await self.get(user)
+        integ = runtime.integrations.get(approval.integration)
+        if integ is None or integ.direct is None or integ.filter is None:
+            return False, (integ.reason if integ and integ.reason else "the connection is not running")
+        if not integ.filter.permits(approval.tool):
+            return False, f"{approval.tool} is switched off for this connection"
+        slot = {"asked": [], "answer": entry.approvals.allow}
+        token = CALL.set(slot)
+        try:
+            async with integ.direct() as client:
+                result = await asyncio.wait_for(
+                    client.call_tool(approval.tool, approval.args, raise_on_error=False), integ.timeout)
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            return False, describe(exc)
+        finally:
+            CALL.reset(token)
+        if not slot["asked"]:
+            return True, "the server did not ask again"
+        if result.is_error:
+            return False, " ".join(getattr(x, "text", "") for x in result.content)[:300]
+        return True, "allowed"
+
     async def remote_tools(self, user: User, c: Connection) -> tuple[list[dict], str | None]:
         """Every upstream tool with its state (on / off / forbidden), for the toggles."""
         runtime = await self.get(user)
@@ -339,7 +370,7 @@ class Registry:
 
     def _google_auth(self, user: User, scopes: list[str]) -> tuple[GoogleBearerAuth | None, str | None]:
         """The user's one Google sign-in for a Google connection, or why there is none."""
-        where = f"{self.public_url}/account" if self.public_url else "your account page"
+        where = f"{self.public_url}/accounts" if self.public_url else "the Accounts page"
         info = self.google_oauth.token_info(user.id) if self.google_oauth else None
         if info is None:
             return None, f"not authorised yet: set up and connect Google on {where}"
@@ -396,11 +427,15 @@ class Registry:
                 return
         integ.timeout = entry.timeout
         integ.filter = ToolFilter(entry.tools.forbid, entry.tools.deny, c.enabled_tools, c.disabled_tools)
-        integ.raw = build_proxy(f"{user.name}-{c.name}-upstream", url, render_headers(entry, values, secrets),
-                                entry.timeout, auth)
+        headers = render_headers(entry, values, secrets)
+        integ.raw = build_proxy(f"{user.name}-{c.name}-upstream", url, headers, entry.timeout, auth)
+        integ.direct = lambda: direct_client(url, headers, entry.timeout, auth)
         server = FastMCP(f"{user.name}-{c.name}")
         server.provider_error_strategy = "raise"      # a dead upstream is an error, not 0 tools
         server.mount(integ.raw)
         server.add_transform(integ.filter)
         server.add_middleware(AuditMiddleware(self.audit, user.name, integ.name, c.name))
+        where = f"{self.public_url}/connections/{c.id}#approvals" if self.public_url else "the gateway"
+        server.add_middleware(ApprovalMiddleware(self.approvals, user.id, c.id, integ.name, entry.label, where,
+                                                 integ.direct))
         integ.server = server

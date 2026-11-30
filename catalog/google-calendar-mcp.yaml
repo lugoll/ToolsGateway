@@ -2,7 +2,7 @@
 # 2026-11-24; from 2027-02-01 Google requires AI agents to use these servers
 # instead of the REST APIs).
 #
-# Uses the user's one Google sign-in (Account → Google). Scopes as in Google's
+# Uses the user's one Google sign-in (Accounts → Google). Scopes as in Google's
 # Calendar MCP guide, plus openid + email for the account check.
 #
 # /mcp/v1self does not serve delete_event; it is forbidden here too.
@@ -18,6 +18,7 @@ integration: googlecalendar
 url: https://calendarmcp.googleapis.com/mcp/v1self
 oauth:
   provider: google
+  service: Calendar
   scopes:
     - openid
     - https://www.googleapis.com/auth/userinfo.email

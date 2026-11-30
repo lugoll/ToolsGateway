@@ -32,7 +32,7 @@ async def google_start(request: Request, session):
         url = w.s.google_oauth.start(session.user.id, w.s.catalog.google_scopes)
     except GoogleAuthError as exc:
         w.flash(session, str(exc), "error")
-        return w.redirect("/account")
+        return w.redirect("/accounts")
     return w.redirect(url)                          # Google comes back to /oauth/google/callback
 
 
@@ -49,14 +49,14 @@ async def google_callback(request: Request):
         if failed:
             w.s.audit.record(failed.name, "admin", "oauth_failed", ok=False,
                              detail={"provider": "google", "error": str(exc)})
-        return w.render(request, "oauth_done.html", status=400, ok=False, message=str(exc), target="/account")
+        return w.render(request, "oauth_done.html", status=400, ok=False, message=str(exc), target="/accounts")
     w.s.secrets.set_user(user.id, GOOGLE_TOKEN, token, by=user.name)
     signed_in = w.s.google_oauth.signed_in(user.id)
     w.s.audit.record(user.name, "admin", "oauth_connected",
                      detail={"provider": "google", "email": signed_in["email"], "scopes": signed_in["scopes"]})
     w.s.registry.invalidate(user.id)                 # every Google connection picks the sign-in up
-    return w.render(request, "oauth_done.html", ok=True, target="/account",
-                    message=f"Connected with Google as {signed_in['email']}.")
+    return w.render(request, "oauth_done.html", ok=True, target="/accounts",
+                    message=f"Connected with Google as {signed_in['email']}. Now choose what the agent may use.")
 
 
 @page()

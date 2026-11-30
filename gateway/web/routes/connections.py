@@ -37,6 +37,8 @@ async def new(request: Request, session):
     w = web(request)
     groups: dict[str, list] = {}
     for entry in w.s.catalog:
+        if entry.account:                         # switched on under Accounts
+            continue
         groups.setdefault("Other MCP servers" if entry.kind == "remote" else entry.integration.title(),
                           []).append(entry)
     return w.render(request, "catalog.html", groups=groups)
@@ -48,6 +50,9 @@ async def create(request: Request, session):
     entry = w.s.catalog.get(request.path_params["entry"])
     if entry is None:
         raise HTTPException(404, "no such catalog entry")
+    if entry.account:
+        w.flash(session, f"{entry.label} is switched on under Accounts, after signing in once.")
+        return w.redirect(f"/accounts#{entry.account}")
     values: dict = {"name": _default_name(entry), "label": entry.label}
     if request.method == "POST":
         data = await form(request)
@@ -82,7 +87,9 @@ async def detail(request: Request, session):
         capabilities = [(cap, cap in effective) for cap in known]
     return w.render(request, "connection.html", c=c, entry=entry, owner=owner, owner_user=owner_user,
                     secrets=w.s.secrets.describe(c.id), tools=tools, tools_error=tools_error,
-                    capabilities=capabilities, endpoint=f"{w.s.settings.public_url}/mcp/{owner_user.name}/"
+                    capabilities=capabilities,
+                    approvals=w.s.registry.approvals.for_user(c.user_id, c.id) if owner else [],
+                    endpoint=f"{w.s.settings.public_url}/mcp/{owner_user.name}/"
                                                        f"{c.integration}")
 
 
@@ -150,6 +157,21 @@ async def action(request: Request, session):
         w.s.connections.update(c, tools={"enabled": sorted(enabled), "disabled": sorted(disabled)})
         audit("tools_changed", enabled=sorted(enabled), disabled=sorted(disabled))
         w.flash(session, "Saved.")
+    elif what == "approval":
+        approval = w.s.registry.approvals.take(c.user_id, data.get("id", ""))
+        if approval is None or approval.connection_id != c.id:
+            w.flash(session, "That request is gone (it expires after a day, or the gateway restarted).", "error")
+            return back
+        if data.get("choice") == "allow":
+            ok, message = await w.s.registry.approve(owner_user, approval)
+            audit("approval_granted" if ok else "approval_failed", tool=approval.tool)
+            w.flash(session, f"Allowed: {approval.tool}. The agent can call it again now." if ok
+                    else f"Not allowed: {message}", "ok" if ok else "error")
+        else:
+            audit("approval_dismissed", tool=approval.tool)
+            w.flash(session, f"Dismissed: {approval.tool}.")
+    elif what in ("enable", "delete") and entry and entry.account:
+        raise HTTPException(400, "switched on and off under Accounts")
     elif what == "enable":
         c = w.s.connections.update(c, enabled=not c.enabled)
         audit("connection_enabled" if c.enabled else "connection_disabled")

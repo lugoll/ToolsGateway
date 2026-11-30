@@ -50,15 +50,40 @@ class ToolPolicy(_Model):
     forbid: list[str] = []
 
 
+class ApprovalSpec(_Model):
+    """The server asks a person to confirm some calls (MCP form elicitation).
+
+    The agent is never asked: the gateway declines, tells the agent where the
+    user approves, and keeps the request. "Allow" on the gateway repeats the
+    call and answers the server with `allow`. Without this block every such
+    request is declined."""
+    allow: dict[str, str] = Field(min_length=1)    # e.g. {approval_choice: ALLOW_TOOL_ALWAYS}
+    note: str = ""                                  # shown next to Allow ("Google keeps it for 90 days")
+
+
 class Capabilities(_Model):
     default: list[str]
 
 
+ACCOUNT_PROVIDERS = ("google",)
+
+
 class OAuthSpec(_Model):
     """`google`: the user's one Google sign-in (their own client) must allow these scopes.
-    `mcp`: the MCP authorization flow of the remote server."""
+    `mcp`: the MCP authorization flow of the remote server.
+
+    Entries of an account provider (google) are switched on and off on the
+    Accounts page, under their `service` name ("Mail"), not set up one by one."""
     provider: Literal["google", "mcp"]
     scopes: list[str] = []
+    service: str | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> OAuthSpec:
+        if (self.provider in ACCOUNT_PROVIDERS) != bool(self.service):
+            raise ValueError("oauth.service: required for google entries (the name of their switch "
+                             "on the Accounts page), not allowed otherwise")
+        return self
 
 
 class CatalogEntry(_Model):
@@ -75,6 +100,7 @@ class CatalogEntry(_Model):
     url: str | None = None                  # remote: fixed URL, else a field named `url`
     headers: dict[str, str] = {}            # remote: values may use {field} placeholders
     tools: ToolPolicy = ToolPolicy()
+    approvals: ApprovalSpec | None = None   # remote: what "Allow" answers when the server asks a person
     timeout: float = 60.0
     help: str | None = None
 
@@ -96,11 +122,16 @@ class CatalogEntry(_Model):
                 if unknown:
                     raise ValueError(f"headers.{header}: unknown placeholders {sorted(unknown)}")
         else:
-            if self.headers or self.url or self.tools.deny or self.tools.forbid:
-                raise ValueError("native entries have no url, headers or tools (capabilities instead)")
+            if self.headers or self.url or self.tools.deny or self.tools.forbid or self.approvals:
+                raise ValueError("native entries have no url, headers, tools or approvals (capabilities instead)")
             if self.oauth:
                 raise ValueError("native entries have no oauth (Google is connected through its MCP servers)")
         return self
+
+    @property
+    def account(self) -> str | None:
+        """The account provider whose page switches this entry on (google), if any."""
+        return self.oauth.provider if self.oauth and self.oauth.provider in ACCOUNT_PROVIDERS else None
 
     def field(self, name: str) -> FieldSpec | None:
         return next((f for f in self.fields if f.name == name), None)
@@ -120,11 +151,14 @@ class Catalog:
     def __iter__(self):
         return iter(sorted(self.entries.values(), key=lambda e: (e.integration, e.label)))
 
+    def services(self, provider: str) -> list[CatalogEntry]:
+        """The entries an account of `provider` can switch on, in catalog order."""
+        return [e for e in self if e.account == provider]
+
     @property
     def google_scopes(self) -> list[str]:
         """What the user's one Google sign-in asks for: the scopes of every Google entry."""
-        return sorted({s for e in self.entries.values() if e.oauth and e.oauth.provider == "google"
-                       for s in e.oauth.scopes})
+        return sorted({s for e in self.services("google") for s in e.oauth.scopes})
 
     @property
     def native_integrations(self) -> set[str]:

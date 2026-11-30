@@ -10,6 +10,7 @@ fields:
     type: url
 oauth:
   provider: google
+  service: Tasks
   scopes: [openid, https://www.googleapis.com/auth/userinfo.email]
 tools:
   forbid: ["send_*"]

@@ -49,11 +49,26 @@ oauth:                     # optional: MCP authorization (discovery, client regi
 tools:
   deny: ["delete*"]        # off by default, the user may switch them on
   forbid: ["send*"]        # never served, whatever the user does
+approvals:                 # optional: the server asks a person (MCP form elicitation)
+  allow: {approval_choice: ALLOW_TOOL_ALWAYS}   # what "Allow" on the gateway answers
+  note: Google then allows this tool for 90 days
 timeout: 60
 ```
 
 Streamable HTTP only: the gateway starts no processes. A header whose
 placeholder has no value (an optional token left empty) is not sent.
+
+With `provider: google` the entry belongs to the user's Google account and
+needs `service` (`Mail`, `Calendar`): the name of its switch on the Accounts
+page. Such entries are not offered under "Add connection"; switching one on
+creates its connection (named after `integration`), switching it off disables
+it. `scopes` must be granted by the one Google sign-in, which asks for the
+scopes of all Google entries.
+
+A server's questions to a person never reach the agent. Without `approvals`
+they are declined. With it, the call fails with a pointer to the connection
+page, where the user sees the question and can **Allow**: the gateway repeats
+the call and answers with `allow`.
 
 ## Fields
 

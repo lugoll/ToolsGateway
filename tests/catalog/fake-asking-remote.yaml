@@ -1,0 +1,13 @@
+# Test-only: tests/fake_remote.py's asking server (like Gmail's /mcp/v1).
+id: fake-asking-remote
+label: Fake asking remote
+kind: remote
+integration: asking
+fields:
+  - name: url
+    label: URL
+    type: url
+approvals:
+  allow: {approval_choice: ALLOW_TOOL_ALWAYS}
+  note: the server then allows this tool for good
+timeout: 10

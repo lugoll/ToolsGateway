@@ -2,22 +2,26 @@
 # from 2027-02-01 Google requires AI agents to use these servers instead of the
 # REST APIs).
 #
-# Uses the user's one Google sign-in (Account → Google: their own OAuth client
+# Uses the user's one Google sign-in (Accounts → Google: their own OAuth client
 # from Google's quick setup for personal use, "AI-powered agent" ticked).
 #
-# /mcp/v1self is the endpoint without form elicitation: it does not serve
-# send_message, reply, forward or apply_sensitive_*_label at all. They are also
-# forbidden here, in case Google adds them. create_filter is forbidden as well:
-# a filter can forward mail. Mail from other senders is withheld on v1self
-# (Google wants a person to approve reading it).
+# /mcp/v1: Google asks a person (MCP form elicitation) before a tool reads
+# mail from an external sender. The agent is never asked; the user approves
+# on the gateway (the connection page), which answers "Always allow this
+# tool": Google keeps that for 90 days. (/mcp/v1self would withhold such mail.)
+#
+# v1 serves send_message, reply, forward and apply_sensitive_*_label: all
+# forbidden here. create_filter is forbidden as well: a filter can forward
+# mail. delete_* in case Google adds it.
 id: gmail-mcp
 label: Gmail (Google MCP)
 description: Search, read, label and draft mail in a Gmail account through Google's MCP server. Nothing is ever sent.
 kind: remote
 integration: googlemail
-url: https://gmailmcp.googleapis.com/mcp/v1self
+url: https://gmailmcp.googleapis.com/mcp/v1
 oauth:
   provider: google
+  service: Mail
   scopes:
     - openid
     - https://www.googleapis.com/auth/userinfo.email
@@ -25,6 +29,9 @@ oauth:
     - https://www.googleapis.com/auth/gmail.compose
     - https://www.googleapis.com/auth/gmail.modify
 tools:
-  forbid: ["send*", "reply*", "forward*", "apply_sensitive_*", "create_filter"]
+  forbid: ["send*", "reply*", "forward*", "apply_sensitive_*", "create_filter", "delete*"]
   deny: ["trash_*", "mark_*_spam"]
+approvals:
+  allow: {approval_choice: ALLOW_TOOL_ALWAYS}
+  note: Google then allows this tool for 90 days
 timeout: 60

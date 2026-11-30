@@ -14,10 +14,15 @@ async def dashboard(request: Request, session):
     user = session.user
     runtime = await w.s.registry.get(user)
     status = await runtime.status()
-    connections = w.s.connections.for_user(user.id)
+    connections, from_accounts = [], []
+    for c in w.s.connections.for_user(user.id):
+        entry = w.s.catalog.get(c.catalog_id)
+        (from_accounts if entry and entry.account else connections).append(c)
     base = f"{w.s.settings.public_url}/mcp/{user.name}"
     return w.render(request, "dashboard.html", base=base, integrations=status["integrations"],
-                    connections=connections, catalog=w.s.catalog)
+                    connections=connections, catalog=w.s.catalog,
+                    from_accounts=[c for c in from_accounts if c.enabled],
+                    approvals=w.s.registry.approvals.for_user(user.id))
 
 
 @page()

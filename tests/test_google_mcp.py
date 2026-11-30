@@ -67,7 +67,7 @@ def refreshes(monkeypatch):
 
 
 def set_client(c, page):
-    return c.post("/account/google", data={"csrf": csrf(page), "action": "client",
+    return c.post("/accounts/google", data={"csrf": csrf(page), "action": "client",
                                            "client_id": "lukas.apps.googleusercontent.com",
                                            "client_secret": "lukas-secret"})
 
@@ -87,22 +87,22 @@ def test_account_page_shows_what_to_enter_at_google(services):
     app = create_app(services)
     with client(app) as c:
         login(c, "admin", "admin-password-1")
-        page = c.get("/account").text
+        page = c.get("/accounts").text
         assert services.settings.public_url in page                                    # JavaScript origin
         assert f"{services.settings.public_url}/oauth/google/callback" in page         # redirect URI
         assert google_oauth.DOCS_URL in page
         assert "/oauth/google/start" not in page                                       # no client yet
         r = c.get("/oauth/google/start")
-        assert r.status_code == 303 and r.headers["location"] == "/account"
-        assert "set up your Google OAuth client first" in c.get("/account").text
+        assert r.status_code == 303 and r.headers["location"] == "/accounts"
+        assert "set up your Google OAuth client first" in c.get("/accounts").text
 
 
 def test_one_sign_in_per_user_with_their_own_client(services, fake_google):
     app = create_app(services)
     with client(app) as c:
         login(c, "admin", "admin-password-1")
-        set_client(c, c.get("/account").text)
-        assert "/oauth/google/start" in c.get("/account").text
+        set_client(c, c.get("/accounts").text)
+        assert "/oauth/google/start" in c.get("/accounts").text
         state = sign_in(c, fake_google)
         q = fake_google["query"]
         assert q["client_id"] == ["lukas.apps.googleusercontent.com"]
@@ -132,7 +132,7 @@ def test_sign_in_refusals(services, fake_google):
     app = create_app(services)
     with client(app) as c:
         login(c, "admin", "admin-password-1")
-        set_client(c, c.get("/account").text)
+        set_client(c, c.get("/accounts").text)
 
         def attempt():
             state = sign_in(c, fake_google)
@@ -159,14 +159,73 @@ def test_disconnect_and_remove(services):
         admin = services.users.by_name("admin")
         services.secrets.set_user(admin.id, google_oauth.TOKEN, json.dumps(
             {"refresh_token": "rt", "scopes": IDENTITY, "email": "l@gmail.com"}), by="admin")
-        set_client(c, c.get("/account").text)
-        page = c.get("/account").text
+        set_client(c, c.get("/accounts").text)
+        page = c.get("/accounts").text
         assert "l@gmail.com" in page
-        c.post("/account/google", data={"csrf": csrf(page), "action": "disconnect"})
+        c.post("/accounts/google", data={"csrf": csrf(page), "action": "disconnect"})
         assert services.secrets.get_user(admin.id, google_oauth.TOKEN) is None
         assert services.secrets.get_user(admin.id, google_oauth.CLIENT_ID)            # the client stays
-        c.post("/account/google", data={"csrf": csrf(page), "action": "remove"})
+        c.post("/accounts/google", data={"csrf": csrf(page), "action": "remove"})
         assert services.secrets.describe_user(admin.id) == {}
+
+
+def test_services_are_switched_on_the_accounts_page(services):
+    """Mail and Calendar are switches of the Google account: on creates the connection, off disables it."""
+    app = create_app(services)
+    with client(app) as c:
+        login(c, "admin", "admin-password-1")
+        admin = services.users.by_name("admin")
+        page = c.get("/accounts").text
+        assert "What the agent may use" not in page                         # only once signed in
+        services.secrets.set_user(admin.id, google_oauth.TOKEN, json.dumps(
+            {"refresh_token": "rt", "scopes": IDENTITY, "email": "l@gmail.com"}), by="admin")
+        page = c.get("/accounts").text
+        assert "What the agent may use" in page and "service_gmail-mcp" in page
+
+        def switch(*on):
+            return c.post("/accounts/google", data={"csrf": csrf(page), "action": "services",
+                                                     **{f"service_{e}": "on" for e in on}})
+        switch("gmail-mcp", "google-calendar-mcp")
+        conns = {x.catalog_id: x for x in services.connections.for_user(admin.id)}
+        assert conns["gmail-mcp"].integration == "googlemail" and conns["gmail-mcp"].enabled
+        assert conns["google-calendar-mcp"].integration == "googlecalendar"
+        page = c.get("/accounts").text
+        assert "missing access" in page                                     # the sign-in lacks Gmail's scopes
+        services.connections.update(conns["gmail-mcp"], tools={"enabled": ["trash_message"], "disabled": []})
+        switch("gmail-mcp")                                                 # calendar off
+        conns = {x.catalog_id: x for x in services.connections.for_user(admin.id)}
+        assert not conns["google-calendar-mcp"].enabled and conns["gmail-mcp"].enabled
+        switch("gmail-mcp", "google-calendar-mcp")                          # back on: same connection
+        again = {x.catalog_id: x for x in services.connections.for_user(admin.id)}
+        assert again["google-calendar-mcp"].id == conns["google-calendar-mcp"].id
+        assert again["google-calendar-mcp"].enabled and len(again) == 2
+        assert again["gmail-mcp"].enabled_tools == {"trash_message"}        # tool choices stay
+        actions = [e.action for e in services.audit.query(user="admin")]
+        assert actions.count("connection_created") == 2 and "connection_disabled" in actions
+
+        # Not set up or switched under connections.
+        assert "gmail-mcp" not in c.get("/connections/new").text
+        r = c.get("/connections/new/gmail-mcp")
+        assert r.status_code == 303 and r.headers["location"] == "/accounts#google"
+        gmail = again["gmail-mcp"]
+        detail = c.get(f"/connections/{gmail.id}").text
+        assert "Accounts → Google" in detail and f"/connections/{gmail.id}/delete" not in detail
+        for what in ("enable", "delete"):
+            r = c.post(f"/connections/{gmail.id}/{what}", data={"csrf": csrf(detail), "confirm": gmail.name})
+            assert r.status_code == 400
+        assert services.connections.get(gmail.id).enabled
+        overview = c.get("/").text
+        assert f"/connections/{gmail.id}\"" not in overview and "From your" in overview
+
+
+def test_google_entries_need_a_service_name():
+    from gateway.catalog import CatalogError, parse_entry
+    base = {"id": "g", "label": "G", "kind": "remote", "integration": "g", "url": "https://x"}
+    with pytest.raises(CatalogError, match="oauth.service"):
+        parse_entry({**base, "oauth": {"provider": "google", "scopes": []}}, "g.yaml")
+    with pytest.raises(CatalogError, match="oauth.service"):
+        parse_entry({**base, "oauth": {"provider": "mcp", "service": "Mail"}}, "g.yaml")
+    assert parse_entry({**base, "oauth": {"provider": "google", "service": "Mail"}}, "g.yaml").account == "google"
 
 
 # ------------------------------------------------------------- the runtime
@@ -202,9 +261,11 @@ def test_shipped_google_entries():
     from gateway.settings import REPO_CATALOG
     cat = load(REPO_CATALOG)
     gmail, gcal = cat.get("gmail-mcp"), cat.get("google-calendar-mcp")
-    assert gmail.url.endswith("/mcp/v1self") and gcal.url.endswith("/mcp/v1self")
+    assert gmail.url.endswith("/mcp/v1") and gcal.url.endswith("/mcp/v1self")
+    assert gmail.approvals.allow == {"approval_choice": "ALLOW_TOOL_ALWAYS"}
     mail = ToolFilter(gmail.tools.forbid, gmail.tools.deny)
-    for name in ("send_message", "reply", "forward", "apply_sensitive_message_label", "create_filter"):
+    for name in ("send_message", "reply", "forward", "apply_sensitive_message_label", "create_filter",
+                 "delete_message"):
         assert mail.state(name) == "forbidden"
     assert mail.state("trash_message") == "off" and mail.state("create_draft") == "on"
     cal = ToolFilter(gcal.tools.forbid, gcal.tools.deny)

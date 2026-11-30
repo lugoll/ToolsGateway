@@ -90,7 +90,7 @@ class GoogleOAuth:
         cid = self.secrets.get_user(user_id, CLIENT_ID)
         secret = self.secrets.get_user(user_id, CLIENT_SECRET)
         if not cid or not secret:
-            raise GoogleAuthError("set up your Google OAuth client first (Account → Google)", user_id)
+            raise GoogleAuthError("set up your Google OAuth client first (Accounts → Google)", user_id)
         return cid, secret
 
     def signed_in(self, user_id: int) -> dict | None:

@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Hello {{ me.title }}</h1>
+{% for a in approvals %}
+<p class="flash warn">The agent waits for your approval: <code>{{ a.integration }}/{{ a.tool }}</code>.
+  <a href="/connections/{{ a.connection_id }}#approvals">Review</a></p>
+{% endfor %}
 
 <section class="card">
   <h2>Endpoints</h2>
@@ -42,6 +46,10 @@
     </tbody>
   </table>
   <p><a class="button" href="/connections/new">Add a connection</a></p>
+  {% endif %}
+  {% if from_accounts %}
+  <p class="muted">From your <a href="/accounts">accounts</a>:
+    {% for c in from_accounts %}{{ catalog.get(c.catalog_id).label }} (<code>{{ c.integration }}</code>){{ ", " if not loop.last }}{% endfor %}</p>
   {% endif %}
 </section>
 {% endblock %}

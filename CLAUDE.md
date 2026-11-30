@@ -7,7 +7,8 @@ tools) behind their own bearer tokens. Two kinds of connection: native
 connectors (`mail`: IMAP, `calendar`: CalDAV + ICS feeds; all accounts of one
 kind are one tool set) and remote MCP servers proxied over streamable HTTP
 (Todoist; Google's Gmail and Calendar servers, signed in once per user with
-the user's own Google client). Python only, no child processes. Full reference: `README.md`.
+the user's own Google client, on the Accounts page, where Mail/Calendar
+are switched on). Python only, no child processes. Full reference: `README.md`.
 
 ## Layout
 

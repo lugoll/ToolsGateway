@@ -21,7 +21,7 @@ def test_shipped_catalog_loads():
     ({"id": "x", "label": "X", "kind": "native", "integration": "calendar", "backend": "ics",
       "capabilities": {"default": ["read", "write"]}}, r"unknown \['write'\]"),
     ({"id": "x", "label": "X", "kind": "native", "integration": "mail", "backend": "imap",
-      "tools": {"deny": ["*"]}}, "no url, headers or tools"),
+      "tools": {"deny": ["*"]}}, "no url, headers, tools or approvals"),
     ({"id": "x", "label": "X", "kind": "remote", "integration": "x"}, "need `url`"),
     ({"id": "x", "label": "X", "kind": "remote", "integration": "x", "url": "https://x",
       "headers": {"Authorization": "Bearer {tok}"}}, "unknown placeholders"),

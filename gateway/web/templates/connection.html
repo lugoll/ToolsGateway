@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ c.label }} · Tools Gateway{% endblock %}
 {% block content %}
-<p><a href="{{ '/' if owner else '/admin/users/' ~ owner_user.name }}">← Back</a></p>
+{% set from_account = entry.account if entry else None %}
+<p><a href="{{ ('/accounts#' ~ from_account if from_account else '/') if owner else '/admin/users/' ~ owner_user.name }}">← Back</a></p>
 <h1>{{ c.label }} <span class="muted">{{ c.integration }}/{{ c.name }}</span></h1>
 {% if not owner %}<p class="flash warn">This connection belongs to {{ owner_user.title }}. As admin you can only replace its secrets.</p>{% endif %}
 {% if not entry %}<p class="flash error">Its catalog entry ({{ c.catalog_id }}) no longer exists; the connection cannot run.</p>{% endif %}
@@ -13,13 +14,34 @@
      Endpoint: <code>{{ endpoint }}</code></p>
   <div class="row">
     <form method="post" action="/connections/{{ c.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Test connection</button></form>
-    <form method="post" action="/connections/{{ c.id }}/enable"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">{{ "Disable" if c.enabled else "Enable" }}</button></form>
+    {% if not from_account %}<form method="post" action="/connections/{{ c.id }}/enable"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">{{ "Disable" if c.enabled else "Enable" }}</button></form>{% endif %}
     {% if entry and entry.oauth and entry.oauth.provider == "mcp" %}<a class="button" href="/oauth/mcp/start/{{ c.id }}">{{ "Reconnect" if "oauth_token" in secrets else "Connect" }} with the server</a>{% endif %}
   </div>
   {% if entry and entry.oauth and entry.oauth.provider == "mcp" %}<p class="muted">{% if "oauth_token" in secrets %}Authorised {{ secrets.oauth_token.updated[:10] }}.{% else %}Not authorised yet.{% endif %}</p>{% endif %}
-  {% if entry and entry.oauth and entry.oauth.provider == "google" %}<p class="muted">Uses your Google sign-in:
-    <a href="/account#google">Account → Google</a>.</p>{% endif %}
+  {% if from_account == "google" %}<p class="muted">Part of your Google account: signed in and switched on or off
+    under <a href="/accounts#google">Accounts → Google</a>.</p>{% endif %}
 </section>
+
+{% if approvals %}
+<section class="card highlight" id="approvals">
+  <h2>Waiting for your approval</h2>
+  <p class="muted">The agent called these, and {{ entry.label if entry else "the server" }} wants a person to
+    approve first. Nothing was done yet. <strong>Allow</strong> runs the call once more and answers the server
+    for you{% if entry and entry.approvals and entry.approvals.note %} ({{ entry.approvals.note }}){% endif %};
+    then the agent can call again.</p>
+  <ul class="choices">
+    {% for a in approvals %}
+    <li><span><code>{{ a.tool }}</code></span>
+      <span>{{ a.text }}</span>
+      <form method="post" action="/connections/{{ c.id }}/approval" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ a.id }}">
+        <button name="choice" value="allow">Allow</button>
+        <button name="choice" value="dismiss" class="secondary">Dismiss</button>
+      </form></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 {% if entry %}
 <section class="card">
@@ -97,7 +119,7 @@
 </section>
 {% endif %}
 
-{% if owner %}
+{% if owner and not from_account %}
 <section class="card danger">
   <h2>Delete</h2>
   <form method="post" action="/connections/{{ c.id }}/delete" class="row">

@@ -79,7 +79,10 @@ the key, and losing the key means entering every secret again.
 Pages are server-rendered with plain HTML forms and no JavaScript.
 
 - **Overview:** your endpoints, integrations and connections with their status.
-- **Add connection:** pick a catalog entry, fill in its fields.
+- **Accounts:** accounts you sign in to once (Google): the client and sign-in,
+  and switches for what the agent may use (Mail, Calendar).
+- **Add connection:** pick a catalog entry, fill in its fields (everything
+  except the services of an account).
 - **Connection page:**
   - settings, write-only secrets and "Test connection" (a real round trip to the provider)
   - what the agent may do (native capabilities) or which tools are on (remote servers)
@@ -88,7 +91,7 @@ Pages are server-rendered with plain HTML forms and no JavaScript.
 - **Tokens:** create (shown once) and revoke.
 - **Activity:** your audit log. Admins see everyone's.
 - **Users** (admin): create, disable, reset password, make admin, delete.
-- **Account:** your password, and your Google client and sign-in.
+- **Account** (your name, top right): your password.
 - **Settings** (admin): the OAuth redirect address for remote MCP servers.
 
 ### Security
@@ -161,7 +164,7 @@ forbidden and what is off by default).
 [quick setup for personal use](https://developers.google.com/workspace/guides/configure-mcp-servers#quick-setup)
 makes an OAuth client without consent screen, verification or publishing, but
 that works only for its owner's account. So every user brings their own,
-under **Account → Google**, which shows what to enter at Google:
+under **Accounts → Google**, which shows what to enter at Google:
 
 1. In the quick setup, create a client of type **Web application** with
    **Use this client for an AI-powered agent** ticked (without it Google answers
@@ -169,23 +172,36 @@ under **Account → Google**, which shows what to enter at Google:
    `<GATEWAY_PUBLIC_URL>`; authorized redirect URI:
    `<GATEWAY_PUBLIC_URL>/oauth/google/callback`. One client can hold the values
    of several gateways (e.g. local and the Pi).
-2. Enter its id and secret on the account page.
+2. Enter its id and secret on the Accounts page.
 3. **Connect with Google** once: it asks for the scopes of every Google catalog
    entry, plus `openid` and `email`. Google sends the browser back to the
    callback, which finishes the sign-in.
 
-Every Google connection of the user uses that one sign-in; a connection whose
-scopes were not granted (a box left unticked) says what is missing. The
+Then the page switches the services on: each Google catalog entry is one
+(`oauth.service`: Mail, Calendar). Switching one on creates its connection the
+first time (`googlemail`, `googlecalendar`) and enables it later; switching it
+off disables it and keeps its tool choices. These connections are not added,
+disabled or deleted on the connection pages; their tools are still chosen
+there. All of them use the one sign-in; a service whose scopes were not
+granted (a box left unticked) says what is missing. The
 callback carries no session (the browser arrives from Google); the one-time
 `state`, bound to the user who started, identifies the attempt. The gateway
 saves the sign-in only if Google granted no more than was asked, returned a
 refresh token, and named the account in the id_token (no REST call). Stored
 encrypted per user: client id and secret, and `{refresh_token, scopes, email}`.
 
-Reading mail from other senders needs a person's approval in Google's own
-prompt (MCP form elicitation), which `/mcp/v1self` does not offer: such mail is
-withheld there (`DATA_PROTECTION_POLICY`). Mail the user wrote (drafts) and
-calendar events work.
+**Approvals.** Gmail runs on `/mcp/v1`, where Google asks a person (MCP form
+elicitation) before a tool reads mail from an external sender. The agent is
+never asked: it could just say yes. The gateway declines, keeps the question
+in memory (a day at most, 20 per user, gone on restart) and tells the agent to
+have its user approve at `/connections/<id>#approvals`; the Overview and the
+Accounts page point there too. **Allow** repeats the waiting call and answers
+Google "Always allow this tool", which Google keeps for 90 days; then the agent
+calls again. Google's question names what it guards (mail subjects), so it is
+shown only on that page, never to the agent or in the audit log (which records
+`approval_granted` / `approval_dismissed` with the tool name). Any remote entry
+can declare this with `approvals` (catalog/README.md); without it such questions
+are declined. Calendar stays on `/mcp/v1self`.
 
 ### Remote MCP servers (Todoist)
 
