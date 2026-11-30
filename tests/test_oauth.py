@@ -52,6 +52,8 @@ def fake_google(monkeypatch):
 
 
 def test_google_paste_back(services, fake_google):
+    """GATEWAY_GOOGLE_REDIRECT_URI=http://localhost: a Desktop client, the address is pasted back."""
+    services.google_oauth.redirect_uri = google_oauth.REDIRECT_URI
     app = create_app(services)
     with client(app) as c:
         login(c, "admin", "admin-password-1")
@@ -93,8 +95,10 @@ def test_google_paste_back(services, fake_google):
         assert len(failed) == 3 and not failed[0].ok and "does not belong" in failed[0].detail["error"]
 
 
-def test_google_calendar_paste_back(services, fake_google):
-    """calendar.events cannot read calendar metadata: the account is checked through the calendar list.
+def test_google_redirect_and_callback(services, fake_google):
+    """Default: Google sends the browser back to <public URL>/oauth/google/callback, no copy step.
+    The callback carries no session; the state alone identifies the flow, once.
+    calendar.events cannot read calendar metadata: the account is checked through the calendar list.
     googlemail.com and gmail.com are the same address."""
     app = create_app(services)
     scopes = ["https://www.googleapis.com/auth/calendar.events",
@@ -102,18 +106,28 @@ def test_google_calendar_paste_back(services, fake_google):
     fake_google["scope"], fake_google["email"] = " ".join(scopes), "l@googlemail.com"
     services.secrets.set_instance("google_client_id", "cid.apps.googleusercontent.com", by="admin")
     services.secrets.set_instance("google_client_secret", "csecret", by="admin")
+    redirect = f"{services.settings.public_url}/oauth/google/callback"
     with client(app) as c:
         login(c, "admin", "admin-password-1")
+        assert redirect in c.get("/admin/settings").text                     # what to register at Google
         user = services.users.by_name("admin")
         conn = services.connections.create(user.id, services.catalog.get("google-calendar"), "google",
                                            "Google Calendar", {"email": "L@gmail.com"}, {}, by="admin")
-        page = c.get(f"/oauth/google/start/{conn.id}").text
-        url = re.search(r'href="(https://accounts.google.com[^"]+)"', page).group(1).replace("&amp;", "&")
-        state = parse_qs(urlsplit(url).query)["state"][0]
-        r = c.post("/oauth/google/finish", data={"csrf": csrf(page), "pasted": f"http://localhost/?state={state}&code=4/x"})
-        assert "Connected." in c.get(r.headers["location"]).text
+        r = c.get(f"/oauth/google/start/{conn.id}")
+        assert r.status_code == 303 and r.headers["location"].startswith("https://accounts.google.com/")
+        q = parse_qs(urlsplit(r.headers["location"]).query)
+        assert q["redirect_uri"] == [redirect]
+        state = q["state"][0]
+    with client(app) as anonymous:                                          # back from Google: no cookie
+        page = anonymous.get(f"/oauth/google/callback?state={state}&code=4/x")
+        assert page.status_code == 200 and "Connected." in page.text
+        assert fake_google["posts"][-1]["redirect_uri"] == redirect          # the same URI in the exchange
         assert fake_google["gets"][0].endswith("/calendar/v3/users/me/calendarList/primary")
         assert json.loads(services.secrets.get(conn.id, "oauth_token"))["email"] == "l@googlemail.com"
+        replay = anonymous.get(f"/oauth/google/callback?state={state}&code=4/x")
+        assert replay.status_code == 400 and "does not belong" in replay.text
+        refused = anonymous.get("/oauth/google/callback?state=unknown&error=access_denied")
+        assert refused.status_code == 400
 
 
 @pytest.fixture

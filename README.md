@@ -51,6 +51,7 @@ The environment holds only what is needed before the database opens
 |---|---|
 | `GATEWAY_MASTER_KEY` (or `_FILE`) | 32 random bytes, base64 (`gateway keygen`). Encrypts every stored secret. **Required.** |
 | `GATEWAY_PUBLIC_URL` | how browsers reach the UI, e.g. `https://tools.pi.home` (cookies, cross-site check, OAuth redirect) |
+| `GATEWAY_GOOGLE_REDIRECT_URI` | optional; `http://localhost` for the Google paste-back with a Desktop client (default: `<GATEWAY_PUBLIC_URL>/oauth/google/callback`) |
 | `GATEWAY_ADMIN_USER`, `GATEWAY_ADMIN_PASSWORD` | the first admin, created only while no admin exists |
 | `GATEWAY_DATA` | writable directory for `gateway.db` (image: `/data`) |
 | `GATEWAY_CATALOG` | catalog directory (image: `/app/catalog`) |
@@ -152,24 +153,26 @@ is an audit entry with what a person needs to find it again.
 
 ### Google (Gmail, Google Calendar)
 
-One-time setup per household:
+One-time setup per household, simplest with Google's
+[quick setup for personal use](https://developers.google.com/workspace/guides/configure-mcp-servers#quick-setup)
+(no consent screen, no verification, no publishing):
 
-1. In console.cloud.google.com, create a project and enable the **Gmail API**
-   and the **Google Calendar API**.
-2. On the **OAuth consent screen**, add the scopes from the catalog entries
-   (`gmail.modify`, `calendar.events`, `calendar.calendarlist.readonly`), then
-   choose **Publish app → In production**. In "Testing", refresh tokens
-   expire after 7 days.
-3. Under **Credentials**, create an OAuth client of type **Desktop app**.
-4. Enter its id and secret in the gateway under **Settings**.
+1. Create the client there, type **Web application**, with "Use this client
+   for an AI-powered agent" ticked (needed for Google's MCP servers).
+2. Add the authorised redirect URI `<GATEWAY_PUBLIC_URL>/oauth/google/callback`,
+   one per gateway (e.g. `http://localhost:3050/oauth/google/callback` and the
+   Pi's). The admin settings page shows the exact value.
+3. Enter the client id and secret in the gateway under **Settings**.
 
-Google allows redirects only to public domains or loopback, and
-`tools.pi.home` is neither. The UI therefore uses a paste-back step:
+"Connect with Google" then goes to Google's consent page, and Google sends the
+browser back to the callback, which finishes the sign-in. The callback carries
+no session (the browser arrives from Google); the one-time `state`, bound to the
+user who started, identifies the attempt.
 
-1. "Connect with Google" opens the consent page.
-2. Google then sends the browser to `http://localhost/?code=…`, which does not
-   load. That is expected.
-3. You paste that address into the UI.
+Paste-back, for a **Desktop app** client on a gateway Google cannot redirect
+to: set `GATEWAY_GOOGLE_REDIRECT_URI=http://localhost`. Google then sends the
+browser to `http://localhost/?code=…`, which does not load, and you paste that
+address into the UI.
 
 The gateway saves the token only if Google granted exactly the catalog's
 scopes, returned a refresh token, and the signed-in account is the configured

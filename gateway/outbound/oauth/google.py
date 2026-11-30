@@ -1,14 +1,16 @@
 """Connecting a Gmail or Google Calendar account: OAuth with the instance's Google client.
 
-Google accepts redirect URIs only on public domains or loopback addresses, and
-the gateway lives at a private name (tools.pi.home). So the flow uses a
-"Desktop app" client with the loopback redirect http://localhost and a
-paste-back step:
-
-  1. the UI sends the user to Google's consent page (PKCE, login_hint, offline access)
-  2. Google redirects the browser to http://localhost/?code=...; that page does
-     not load, which is expected
-  3. the user pastes that address into the UI; the gateway exchanges the code
+  1. "Connect with Google" sends the browser to Google's consent page (PKCE,
+     login_hint, offline access, a one-time `state`)
+  2. Google sends it back to the redirect URI with a code:
+     - <GATEWAY_PUBLIC_URL>/oauth/google/callback (default; a "Web application"
+       client, e.g. from Google's quick setup for personal use, with that URI
+       registered): the gateway exchanges the code right away. The browser comes
+       from Google, so the SameSite=Strict session cookie is not sent; the
+       unguessable `state`, bound to the user who started, identifies the flow.
+     - http://localhost (GATEWAY_GOOGLE_REDIRECT_URI, a "Desktop app" client on a
+       gateway Google cannot redirect to): that page does not load; the user
+       pastes its address into the UI (paste-back), which exchanges the code.
 
 Before the token is saved the gateway checks that Google granted exactly the
 catalog's scopes, returned a refresh token, and that the signed-in account is
@@ -44,7 +46,11 @@ CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"
 
 
 class GoogleAuthError(RuntimeError):
-    """Shown to the user as is."""
+    """Shown to the user as is. `user_id`: whose attempt failed, when known (for the audit log)."""
+
+    def __init__(self, message: str, user_id: int | None = None):
+        super().__init__(message)
+        self.user_id = user_id
 
 
 @dataclass
@@ -88,9 +94,15 @@ def authorized_user_info(stored: str, client_id: str, client_secret: str) -> str
 
 
 class GoogleOAuth:
-    def __init__(self, secrets_store):
+    def __init__(self, secrets_store, redirect_uri: str = REDIRECT_URI):
         self.secrets = secrets_store
+        self.redirect_uri = redirect_uri
         self._pending: dict[str, Pending] = {}
+
+    @property
+    def paste_back(self) -> bool:
+        """True when Google redirects to an address that does not reach the gateway."""
+        return not self.redirect_uri.endswith("/oauth/google/callback")
 
     def client(self) -> tuple[str, str]:
         cid = self.secrets.get_instance("google_client_id")
@@ -111,7 +123,7 @@ class GoogleOAuth:
         verifier = secrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
         self._pending[state] = Pending(user_id, connection_id, email, list(scopes), verifier)
-        params = {"client_id": client_id, "redirect_uri": REDIRECT_URI, "response_type": "code",
+        params = {"client_id": client_id, "redirect_uri": self.redirect_uri, "response_type": "code",
                   "scope": " ".join(scopes), "access_type": "offline", "prompt": "consent",
                   "state": state, "code_challenge": challenge, "code_challenge_method": "S256"}
         if email:
@@ -119,24 +131,41 @@ class GoogleOAuth:
         return f"{AUTH_URL}?{urlencode(params)}"
 
     def finish(self, user_id: int, pasted: str) -> tuple[Pending, str]:
-        """Exchange the code from the pasted redirect address; returns (pending, stored token JSON)."""
-        query = parse_qs(urlsplit(pasted.strip()).query)
-        state = (query.get("state") or [""])[0]
-        if query.get("error"):
-            raise GoogleAuthError(f"Google refused: {query['error'][0]}")
+        """Paste-back: exchange the code from the pasted redirect address; returns (pending, stored token JSON)."""
+        query = {k: v[0] for k, v in parse_qs(urlsplit(pasted.strip()).query).items()}
+        return self._complete(query, user_id)
+
+    def callback(self, query: dict[str, str]) -> tuple[Pending, str]:
+        """Google's redirect to /oauth/google/callback (no session: the state identifies the flow)."""
+        return self._complete(query, None)
+
+    def _complete(self, query: dict[str, str], user_id: int | None) -> tuple[Pending, str]:
+        state = query.get("state", "")
         self._expire()
-        pending = self._pending.get(state)
-        if pending is None or pending.user_id != user_id:
-            raise GoogleAuthError("this address does not belong to a running connection attempt; start again")
-        code = (query.get("code") or [""])[0]
+        pending = self._pending.get(state) if state else None
+        if pending is None or (user_id is not None and pending.user_id != user_id):
+            if query.get("error"):
+                raise GoogleAuthError(f"Google refused: {query['error']}", user_id)
+            raise GoogleAuthError("this address does not belong to a running connection attempt; start again",
+                                  user_id)
+        del self._pending[state]                        # one attempt per state, whatever happens next
+        try:
+            return self._exchange(query, pending)
+        except GoogleAuthError as exc:
+            exc.user_id = pending.user_id
+            raise
+
+    def _exchange(self, query: dict[str, str], pending: Pending) -> tuple[Pending, str]:
+        if query.get("error"):
+            raise GoogleAuthError(f"Google refused: {query['error']}")
+        code = query.get("code", "")
         if not code:
             raise GoogleAuthError("no code in the address; paste the whole address from the browser's address bar")
-        del self._pending[state]
         client_id, client_secret = self.client()
         try:
             resp = requests.post(TOKEN_URL, timeout=TIMEOUT, data={
                 "code": code, "client_id": client_id, "client_secret": client_secret,
-                "redirect_uri": REDIRECT_URI, "grant_type": "authorization_code", "code_verifier": pending.verifier})
+                "redirect_uri": self.redirect_uri, "grant_type": "authorization_code", "code_verifier": pending.verifier})
         except requests.RequestException as exc:
             raise GoogleAuthError(f"Google unreachable: {exc}") from None
         body = resp.json() if resp.content else {}

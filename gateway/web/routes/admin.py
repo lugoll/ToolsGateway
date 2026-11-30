@@ -87,7 +87,8 @@ async def settings(request: Request, session):
         w.flash(session, "Saved.")
         return w.redirect("/admin/settings")
     return w.render(request, "admin_settings.html", names=INSTANCE_SECRETS, stored=w.s.secrets.describe_instance(),
-                    redirect_uri=f"{w.s.settings.public_url}/oauth/mcp/callback")
+                    redirect_uri=f"{w.s.settings.public_url}/oauth/mcp/callback",
+                    google_redirect=w.s.google_oauth.redirect_uri, google_paste_back=w.s.google_oauth.paste_back)
 
 
 routes = [

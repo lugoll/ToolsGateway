@@ -61,7 +61,7 @@ class Services:
         users = Users(db)
         connections = Connections(db, secrets, catalog)
         audit = AuditLog(db, settings.audit_days, settings.audit_max_rows)
-        google_oauth = GoogleOAuth(secrets)
+        google_oauth = GoogleOAuth(secrets, settings.google_redirect)
         mcp_oauth = McpOAuth(secrets, settings.public_url)
         registry = Registry(users, connections, catalog, audit, public_url=settings.public_url,
                             google_oauth=google_oauth, mcp_oauth=mcp_oauth)

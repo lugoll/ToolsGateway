@@ -4,9 +4,13 @@
 <h1>Instance settings</h1>
 <section class="card narrow">
   <h2>Google OAuth client</h2>
-  <p class="muted">Used by every Gmail and Google Calendar connection. Create a client of type
-    <em>Desktop app</em> in a Google Cloud project (APIs: Gmail, Google Calendar) and publish its consent
-    screen "In production" (in "Testing", tokens expire after 7 days).</p>
+  <p class="muted">Used by every Gmail and Google Calendar connection, native and through Google's MCP
+    servers. Simplest: Google's <em>quick setup for personal use</em> (no consent screen, no verification),
+    client type <em>Web application</em>, with this authorised redirect URI:</p>
+  <p><code>{{ google_redirect }}</code></p>
+  {% if google_paste_back %}<p class="muted">Paste-back mode (GATEWAY_GOOGLE_REDIRECT_URI): a <em>Desktop app</em>
+    client; after signing in, the address Google sends the browser to is pasted into the gateway.</p>
+  {% else %}<p class="muted">From GATEWAY_PUBLIC_URL; register one such URI per gateway (e.g. local and Pi).</p>{% endif %}
   {% for name, label in names.items() %}
   <form method="post" class="secret">
     <input type="hidden" name="csrf" value="{{ csrf }}">
