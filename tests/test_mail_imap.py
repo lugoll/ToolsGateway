@@ -78,6 +78,23 @@ def test_list_search_get_mark(backend):
     assert len(page2["emails"]) == 1
 
 
+def test_attachment_round_trip(backend):
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = "j@example.org", backend.acc.email, "Mit Anhang"
+    m.set_content("siehe Anhang")
+    m.add_attachment(bytes(range(256)) * 4, maintype="application", subtype="octet-stream", filename="blob.bin")
+    host, port = SMTP.split(":")
+    with smtplib.SMTP(host, int(port)) as s:
+        s.send_message(m)
+    found = backend.list("INBOX", None, "Mit Anhang", None, None, 25, 1)["emails"][0]["id"]
+    assert backend.get(found)["attachments"][0]["size"] == 1024
+    out = backend.attachment(found, 0)
+    assert out["data"] == bytes(range(256)) * 4 and out["filename"] == "blob.bin"
+    assert backend.get(found)["unread"] is True                     # fetching does not mark read
+    with pytest.raises(MailError, match="no attachment 1"):
+        backend.attachment(found, 1)
+
+
 def test_thread_and_reply_draft(backend):
     reply = backend.search("erledigt", None, 5)["emails"][0]["id"]
     thread = backend.thread(reply)

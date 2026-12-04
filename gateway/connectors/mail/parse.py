@@ -1,14 +1,17 @@
 """RFC 5322 messages in and out: used by the IMAP backend.
 
 Everything an LLM reads goes through here: headers are decoded, HTML bodies are
-converted to text, bodies are capped, attachments are described but never
-returned.
+converted to text, bodies are capped, attachments are described (numbered by
+`index`); their bytes come out only through `extract_attachment`, one at a
+time and size-capped.
 """
 from __future__ import annotations
 
 import email
 import email.policy
 import email.utils
+import posixpath
+import re
 from datetime import datetime, timezone
 from email.header import decode_header, make_header
 from email.message import EmailMessage
@@ -16,6 +19,9 @@ from email.message import EmailMessage
 from inscriptis import get_text
 
 SUBJECT_MAX = 300
+# Types whose bytes are also returned as text (decoded, capped like a body).
+TEXT_TYPES = {"application/json", "application/xml", "application/csv", "application/x-yaml",
+              "application/yaml", "message/rfc822", "text/calendar"}
 
 
 def decode_words(value) -> str:
@@ -71,11 +77,9 @@ def parse_message(raw: bytes, max_chars: int) -> dict:
         body = html_to_text(content) if fmt == "html" else content
     body = "\n".join(line.rstrip() for line in body.strip().splitlines())
     truncated = len(body) > max_chars
-    attachments = []
-    for part in msg.iter_attachments():
-        payload = part.get_payload(decode=True) or b""
-        attachments.append({"filename": decode_words(part.get_filename()) or "(unnamed)",
-                            "content_type": part.get_content_type(), "size": len(payload)})
+    attachments = [{"index": i, "filename": safe_filename(part.get_filename(), i),
+                    "content_type": part.get_content_type(), "size": len(part_bytes(part))}
+                   for i, part in enumerate(msg.iter_attachments())]
     date = None
     try:
         date = email.utils.parsedate_to_datetime(str(msg["Date"])) if msg["Date"] else None
@@ -93,6 +97,61 @@ def parse_message(raw: bytes, max_chars: int) -> dict:
         "body": body[:max_chars], "body_format": fmt, "truncated": truncated,
         "attachments": attachments,
     }
+
+
+def part_bytes(part) -> bytes:
+    """The decoded bytes of an attachment; an attached mail (message/rfc822) as its source."""
+    payload = part.get_payload(decode=True)
+    if payload is None and part.get_content_maintype() == "message":
+        inner = part.get_payload()
+        inner = inner[0] if isinstance(inner, list) and inner else inner
+        try:
+            payload = inner.as_bytes() if inner is not None else b""
+        except Exception:  # noqa: BLE001 - malformed attached mail
+            payload = b""
+    return payload or b""
+
+
+def safe_filename(raw, index: int) -> str:
+    """A file name a client can save under as is: decoded, no directories, no control
+    characters, not hidden, capped. The sender chooses the name, so never trust it raw."""
+    name = decode_words(raw).replace("\\", "/")
+    name = posixpath.basename(name)
+    name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip().lstrip(".")
+    if len(name) > 150:
+        stem, dot, ext = name.rpartition(".")
+        name = (stem[: 150 - len(ext) - 1] + dot + ext) if dot and len(ext) <= 10 else name[:150]
+    return name or f"attachment-{index}"
+
+
+def extract_attachment(raw: bytes, index: int, max_bytes: int, max_chars: int) -> dict:
+    """One attachment of a message: metadata, its bytes and, for text-like types, its text.
+    Raises LookupError (no such index) or OverflowError (bigger than max_bytes)."""
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    parts = list(msg.iter_attachments())
+    if not 0 <= index < len(parts):
+        raise LookupError(f"no attachment {index}; this mail has {len(parts)} "
+                          f"(indexes 0..{len(parts) - 1})" if parts else "this mail has no attachments")
+    part = parts[index]
+    data = part_bytes(part)
+    ctype = part.get_content_type()
+    meta = {"index": index, "filename": safe_filename(part.get_filename(), index),
+            "content_type": ctype, "size": len(data)}
+    if len(data) > max_bytes:
+        raise OverflowError(f"attachment {index} ({meta['filename']}) is {len(data)} bytes; "
+                            f"the limit is {max_bytes}")
+    text = None
+    if part.get_content_maintype() == "text" or ctype in TEXT_TYPES:
+        charset = part.get_content_charset() or "utf-8"
+        try:
+            text = data.decode(charset, "replace")
+        except LookupError:                      # unknown charset name
+            text = data.decode("utf-8", "replace")
+        if ctype == "text/html":
+            text = html_to_text(text)
+        meta["text_truncated"] = len(text) > max_chars
+        text = text[:max_chars]
+    return {**meta, "data": data, "text": text}
 
 
 def build_draft(sender: str, to: list[str], cc: list[str], subject: str, body: str,

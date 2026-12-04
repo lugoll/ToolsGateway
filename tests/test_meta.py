@@ -48,7 +48,7 @@ async def test_rank_ignores_filler_words(tools):
 
 async def test_native_tools_say_whether_they_change_anything():
     read_only = {"mail": {"list_accounts", "list_mailboxes", "list_emails", "search_emails", "get_email",
-                          "get_thread"},
+                          "get_attachment", "get_thread"},
                  "calendar": {"list_accounts", "list_calendars", "list_events", "search_events", "get_event"}}
     destructive = {"mail": {"move_email"}, "calendar": {"update_event", "delete_event"}}
     for name, connector in (("mail", mail_connector), ("calendar", calendar_connector)):

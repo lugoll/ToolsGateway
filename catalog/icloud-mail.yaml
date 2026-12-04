@@ -17,4 +17,4 @@ fields:
     type: secret
     help: appleid.apple.com → Sign-In and Security → App-Specific Passwords
 capabilities:
-  default: [read, mark_read, draft, move]
+  default: [read, attachments, mark_read, draft, move]

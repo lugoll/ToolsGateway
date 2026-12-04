@@ -26,4 +26,4 @@ fields:
     label: Password
     type: secret
 capabilities:
-  default: [read, mark_read, draft, move]
+  default: [read, attachments, mark_read, draft, move]

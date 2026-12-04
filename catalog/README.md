@@ -30,7 +30,7 @@ fields:                    # asked in the UI
   - {name: email, label: Apple ID, type: email}
   - {name: password, label: App-specific password, type: secret, help: "appleid.apple.com → …"}
 capabilities:
-  default: [read, mark_read, draft, move]   # what the agent may do; the user can change it
+  default: [read, attachments, mark_read, draft, move]   # what the agent may do; the user can change it
 ```
 
 A user's connections of one connector with the same tag are the accounts of

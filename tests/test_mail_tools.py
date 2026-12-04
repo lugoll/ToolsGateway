@@ -5,7 +5,11 @@ from fastmcp.exceptions import ToolError
 from gateway.connectors import AccountRuntime, ConnectorContext
 from gateway.connectors.mail import build, tools
 from gateway.connectors.mail.parse import parse_message
-from test_mail_parse import make
+import base64
+import json
+
+from test_mail_parse import make, with_attachments
+from gateway.connectors.mail.parse import extract_attachment
 
 FORBIDDEN = ("send", "forward", "delete", "trash", "expunge", "schedule")
 
@@ -29,6 +33,13 @@ class FakeBackend:
 
     original = get
 
+    def attachment(self, msg_id, index):
+        try:
+            return {"id": msg_id, "mailbox": "INBOX", **extract_attachment(with_attachments(), index, 1000, 1000)}
+        except (LookupError, OverflowError) as exc:
+            from gateway.connectors.mail.config import MailError
+            raise MailError(str(exc)) from None
+
     def thread(self, msg_id):
         return {"messages": []}
 
@@ -44,7 +55,7 @@ class FakeBackend:
         return {"folder": "Drafts"}
 
 
-def account(name, caps=("read", "mark_read", "draft", "move"), **values):
+def account(name, caps=("read", "attachments", "mark_read", "draft", "move"), **values):
     return AccountRuntime(name=name, label=name, backend="imap",
                           values={"email": "me@example.com", "host": "h", **values},
                           secrets={"password": "p"}, capabilities=set(caps))
@@ -131,6 +142,36 @@ async def test_every_change_is_recorded(server, changes):
 async def test_broken_account_is_listed_not_fatal(server):
     accounts = {a["account"]: a for a in (await call(server, "list_accounts"))["accounts"]}
     assert accounts["nopw"]["status"] == "not usable: account nopw: no password set"
-    assert accounts["open"]["allows"] == ["draft", "mark_read", "move", "read"]
+    assert accounts["open"]["allows"] == ["attachments", "draft", "mark_read", "move", "read"]
     with pytest.raises(ToolError, match="not usable"):
         await call(server, "list_emails", account="nopw")
+
+
+async def test_get_attachment_content_blocks(server):
+    pdf = (await server.call_tool("get_attachment", {"account": "open", "id": "INBOX|1|7", "index": 0})).content
+    header = json.loads(pdf[0].text)
+    assert header == {"account": "open", "id": "INBOX|1|7", "mailbox": "INBOX", "index": 0,
+                      "filename": "rechnung.pdf", "content_type": "application/pdf", "size": 13}
+    assert pdf[1].type == "resource" and pdf[1].resource.mime_type == "application/pdf"
+    assert base64.b64decode(pdf[1].resource.blob) == b"%PDF-1.4 data"
+    assert str(pdf[1].resource.uri) == "mail-attachment://open/INBOX%7C1%7C7/0/rechnung.pdf"
+    assert len(pdf) == 2
+
+    csv = (await server.call_tool("get_attachment", {"account": "open", "id": "INBOX|1|7", "index": 1})).content
+    assert csv[1].type == "resource" and csv[2].type == "text" and csv[2].text.startswith("Datum;Betrag")
+
+    png = (await server.call_tool("get_attachment", {"account": "open", "id": "INBOX|1|7", "index": 2})).content
+    assert png[1].type == "image" and png[1].mime_type == "image/png"
+    assert json.loads(png[0].text)["filename"] == "authorized_keys"
+
+    plain = (await server.call_tool("get_attachment", {"account": "open", "id": "INBOX|1|7", "index": 0,
+                                                       "as_base64_text": True})).content
+    assert [c.type for c in plain] == ["text", "text"] and json.loads(plain[0].text)["encoding"] == "base64"
+    assert base64.b64decode(plain[1].text) == b"%PDF-1.4 data"
+
+
+async def test_get_attachment_needs_capability_and_valid_index(server):
+    with pytest.raises(ToolError, match="does not allow attachments"):
+        await server.call_tool("get_attachment", {"account": "strict", "id": "INBOX|1|7"})
+    with pytest.raises(ToolError, match="no attachment 9"):
+        await server.call_tool("get_attachment", {"account": "open", "id": "INBOX|1|7", "index": 9})

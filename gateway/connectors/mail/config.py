@@ -6,7 +6,7 @@ Values per account (catalog settings + the user's fields):
     all:   drafts = "any" | "reply-only"
 
 capabilities: what the agent may do with the account. `read` lists and opens
-mail; `mark_read` changes the \\Seen flag; `draft` saves drafts;
+mail; `attachments` returns an attachment's content (get_attachment); `mark_read` changes the \\Seen flag; `draft` saves drafts;
 `move` moves a mail to another folder, Trash and Spam included (every
 move is written to the audit log). Nothing sends or permanently deletes mail.
 drafts: "any" (default) or "reply-only" (only replies, only to people already in
@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 from .. import AccountRuntime
 
-CAPABILITIES = ("read", "mark_read", "draft", "move")
+CAPABILITIES = ("read", "attachments", "mark_read", "draft", "move")
 BACKENDS = {"imap"}
 
 
@@ -50,6 +50,7 @@ class Account:
 class MailConfig:
     accounts: dict[str, Account]
     max_body_chars: int = 20000
+    max_attachment_bytes: int = 10 * 1024 * 1024   # base64 in the result: ~13.4 MB on the wire
     timeout: float = 20.0
 
 

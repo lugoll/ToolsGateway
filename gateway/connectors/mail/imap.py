@@ -30,7 +30,7 @@ from email.message import EmailMessage
 from imapclient import IMAPClient
 
 from .config import Account, MailError
-from .parse import clip, decode_words, iso, parse_message
+from .parse import clip, decode_words, extract_attachment, iso, parse_message
 
 SEEN = b"\\Seen"
 IDLE_CLOSE = 300.0                      # seconds an unused connection stays open
@@ -77,10 +77,12 @@ def _charset(criteria: list) -> str | None:
 
 
 class ImapBackend:
-    def __init__(self, account: Account, timeout: float, max_body_chars: int):
+    def __init__(self, account: Account, timeout: float, max_body_chars: int,
+                 max_attachment_bytes: int = 10 * 1024 * 1024):
         self.acc = account
         self.timeout = timeout
         self.max_body_chars = max_body_chars
+        self.max_attachment_bytes = max_attachment_bytes
         self._conn: IMAPClient | None = None
         self._lock = threading.Lock()
         self._idle: threading.Timer | None = None
@@ -232,6 +234,16 @@ class ImapBackend:
             mailbox, _, _, raw, unread = self._fetch_raw(c, msg_id)
         out = parse_message(raw, self.max_body_chars)
         return {"id": msg_id, "mailbox": mailbox, "unread": unread, **out}
+
+    def attachment(self, msg_id: str, index: int) -> dict:
+        """One attachment (see parse.extract_attachment); like get, does not mark the mail read."""
+        with self._client() as c:
+            mailbox, _, _, raw, _ = self._fetch_raw(c, msg_id)
+        try:
+            out = extract_attachment(raw, index, self.max_attachment_bytes, self.max_body_chars)
+        except (LookupError, OverflowError) as exc:
+            raise MailError(str(exc)) from None
+        return {"id": msg_id, "mailbox": mailbox, **out}
 
     def thread(self, msg_id: str) -> dict:
         with self._client() as c:

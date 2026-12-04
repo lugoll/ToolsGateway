@@ -123,10 +123,21 @@ Pages are server-rendered with plain HTML forms and no JavaScript.
 ### mail
 
 - **Tools:** `list_accounts`, `list_mailboxes`, `list_emails`, `search_emails`,
-  `get_email`, `get_thread`, `mark_email`, `move_email`, `save_draft`. There is
+  `get_email`, `get_attachment`, `get_thread`, `mark_email`, `move_email`,
+  `save_draft`. There is
   no code that sends, forwards or permanently deletes, and a test asserts the
   tool set.
-- **Capabilities** (default all): `read`, `mark_read`, `draft`, `move`.
+- **Capabilities** (default all): `read`, `attachments`, `mark_read`, `draft`,
+  `move`. Accounts whose capabilities were changed before `attachments` existed
+  get it only when switched on.
+- **get_attachment(id, index):** one attachment, by its `index` in `get_email`'s
+  `attachments` list, up to 10 MB. The result is a JSON text block (`filename`,
+  sanitised: no directories, no control characters; `content_type`, `size`),
+  then the bytes: an `image` block for images, otherwise an embedded `resource`
+  with a base64 `blob` (uri `mail-attachment://<account>/<id>/<index>/<filename>`);
+  text-like files (text/*, JSON, XML, ICS, attached mails) also as a text block.
+  `as_base64_text: true` returns the bytes as a plain base64 text block instead,
+  for clients (agents that save files, e.g. Hermes) that keep only text content.
   `drafts: reply-only` limits drafts to replies to people already in the thread.
 - **move_email:** to any folder, or `archive`. Trash and Spam are
   allowed and flagged in the log.

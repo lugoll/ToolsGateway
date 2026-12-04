@@ -17,4 +17,4 @@ fields:
     type: secret
     help: E-Mail Center → Einstellungen → Passwort für E-Mail-Programme
 capabilities:
-  default: [read, mark_read, draft, move]
+  default: [read, attachments, mark_read, draft, move]
