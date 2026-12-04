@@ -76,7 +76,7 @@ def test_connections_validate_and_keep_secrets_write_only(services):
     with pytest.raises(ConnectionSetupError, match="already have"):
         s.connections.create(user.id, entry, "box", "", {"email": "a@b.c", "host": "h"}, {"password": "x"}, by="l")
     assert s.connections.get(c.id, user_id=user.id + 1) is None                       # not someone else's
-    assert s.connections.effective_capabilities(c) == {"read", "mark_read", "draft", "move"}
+    assert s.connections.effective_capabilities(c) == {"read", "attachments", "mark_read", "draft", "move"}
     c = s.connections.update(c, capabilities=["read"])
     assert s.connections.effective_capabilities(c) == {"read"}
 
