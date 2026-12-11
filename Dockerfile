@@ -1,6 +1,6 @@
 # tools-gateway image: Python only. uv is used to build the venv and is not in the final image.
 # Built and pushed by .github/workflows/ci.yml (linux/amd64, linux/arm64).
-FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.14 AS uv
 
 FROM python:3.15.2-slim-bookworm AS build
 COPY --from=uv /uv /usr/local/bin/
