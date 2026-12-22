@@ -580,19 +580,19 @@ wheels = [
 
 [[package]]
 name = "fastmcp"
-version = "4.2.6"
+version = "4.2.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastmcp-slim", extra = ["client", "server"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/85/1d/9f024f5eef8be87e0a57dec143fdabd087adbbc27e9b3f52b1409be86e60/fastmcp-4.2.6.tar.gz", hash = "sha256:df629f183202124342a2cad58b069b4058d8bb53696a015694e41b128bf21651", size = 41900204, upload-time = "2026-11-25T02:55:07.247Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b4/fa/32c875153a6e98b144efe7238ffbb0988e2b8936d317bd3ecd05e81ae4ca/fastmcp-4.2.8.tar.gz", hash = "sha256:57a1081526636d97e67a66559b5627ec99297b8564db679fff932e33ee043f41", size = 42064781, upload-time = "2026-12-09T17:40:51.725Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dd/58/03a235d1c9f01f076d9f5093c31826946de357d85673d0fdec9879ecbadd/fastmcp-4.2.6-py3-none-any.whl", hash = "sha256:828b8b34f4b0b4656ee7e2cdfc49989e30d6a2b4b3d234fd3203fe1bb3632734", size = 8262, upload-time = "2026-11-25T02:55:05.384Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/9e/d698a4e62c7a58117e0d3bb337f2776ace966aac90b788bc04a48dc3a2e7/fastmcp-4.2.8-py3-none-any.whl", hash = "sha256:bd156e02f373510cf77bd7c9e2b85db58b5dd762a4ed0a3433e2d02781eef2b8", size = 8263, upload-time = "2026-12-09T17:40:48.883Z" },
 ]
 
 [[package]]
 name = "fastmcp-slim"
-version = "4.2.6"
+version = "4.2.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mcp-types" },
@@ -603,9 +603,9 @@ dependencies = [
     { name = "rich" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b6/2e/1dd46ee862200b104f57833c88db89f5203bef50090b4e74812b8326f372/fastmcp_slim-4.2.6.tar.gz", hash = "sha256:15467ae9bb3fc80897dec7b37eab5310b47b75066b56720e286a3c08fd469577", size = 835437, upload-time = "2026-11-25T02:54:36.172Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/69/18/63eadf695e6bbdfb3343b0ba92c081e9dc6386868d73fe90fdc441b21dba/fastmcp_slim-4.2.8.tar.gz", hash = "sha256:11aa95ba7be67d9b1e4d3b455e63098405bed897a632133a46aff51399e3b8e6", size = 845220, upload-time = "2026-12-09T17:40:10.974Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fd/dc/6291c289871ffeddf7c4de32adb59cfa436b552d30c2c8fc0a1ee245971b/fastmcp_slim-4.2.6-py3-none-any.whl", hash = "sha256:20fa67fd970ef806aa8b387db6a4f2a8d6fc37007186169c90f050ccb3bcec04", size = 1025251, upload-time = "2026-11-25T02:54:34.87Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/82/ca6fada3a6dec4fe2c97d24f090f49a5f91088d544c80131779f8abe2e22/fastmcp_slim-4.2.8-py3-none-any.whl", hash = "sha256:632d10e3c5e9436c9deff8704559e4e695a73f50b8d1b054db56e5de8dd27040", size = 1035770, upload-time = "2026-12-09T17:40:08.996Z" },
 ]
 
 [package.optional-dependencies]
@@ -646,15 +646,15 @@ server = [
 
 [[package]]
 name = "google-auth"
-version = "2.63.1"
+version = "2.63.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
     { name = "pyasn1-modules" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/35/0e/e8125c650f126f8703feabca892277f258af7c761fd93f7d51a404e56d75/google_auth-2.63.1.tar.gz", hash = "sha256:f69f387dba9abe536fec87483a749485f2ef0c81bfa79f609d9873e57054a1a5", size = 409098, upload-time = "2026-11-21T20:36:15.511Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/46/31/daba05bec1f2de2961d2e6d8450c403366f2db802c061e8bcff7abdf25a1/google_auth-2.63.5.tar.gz", hash = "sha256:bfe8f0e09f8e58e8e4c84cb05852a6ec7cfc41f843700b5ff79f3fd77e06914f", size = 444816, upload-time = "2026-12-10T20:53:31.582Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/10/21/868ddea6de119b3e47ee0ae8de70bffabb6c0fe8a6f395ea62bdfb2ec062/google_auth-2.63.1-py3-none-any.whl", hash = "sha256:3c977ca57114a302c2589f3a24be7ca1b6862d30da7619f4230a78809f58a0e9", size = 271264, upload-time = "2026-11-21T20:36:13.886Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/98/c344baeb053e3d851198825e4f7bbc2a9ee25e8fb47ff7d2e846c0f1dc33/google_auth-2.63.5-py3-none-any.whl", hash = "sha256:f3f9ca7647419e331d8e3683f4347afc0ef55e7d1f7e7d350de3291fa8dfaf42", size = 282384, upload-time = "2026-12-10T20:53:29.905Z" },
 ]
 
 [[package]]
@@ -798,15 +798,15 @@ wheels = [
 
 [[package]]
 name = "inscriptis"
-version = "2.7.7"
+version = "2.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lxml" },
     { name = "requests" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/20/a1/5d24cf6443a7bd0233a72de98bef624856970ddb3849fdc27751de0f0678/inscriptis-2.7.7.tar.gz", hash = "sha256:d98d6a2e06dbc21f087a6938efa59fb5746483c0e4ee2174a93936633c5fab2d", size = 1599339, upload-time = "2026-11-19T13:15:03.267Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/0e/1d3ede678d5db80fc353a4c8de687fb3217f3439643d2afcbfbd6368f328/inscriptis-2.8.0.tar.gz", hash = "sha256:a4e0b4a69f991fc829e97f377a4429fe14b39cc7232a9e3a8720581879600a80", size = 1606249, upload-time = "2026-12-04T11:40:27.179Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6d/87/f6f09fa45808a22ebcd3cdd4580098c3a001a2f050cf1455b17189a698d3/inscriptis-2.7.7-py3-none-any.whl", hash = "sha256:3937b9dee5df4386e3873639c64aa63684559e28551dba1e1faedc4f67308128", size = 48210, upload-time = "2026-11-19T13:15:01.336Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/81/fbdad0ce2c381b5e5bf9ee2fa3d096024e36d1251007d87825aa9d5ed5fe/inscriptis-2.8.0-py3-none-any.whl", hash = "sha256:14b6e1e3152ff5e5278d98696e30ca23c933b94f0c17a24bfa912d3ee1879b4b", size = 49441, upload-time = "2026-12-04T11:40:25.093Z" },
 ]
 
 [[package]]
@@ -951,15 +951,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/19/74/a633ee74eb36c44aa6d1095e7cc5569bebf04342ee146178e2d36600708b/jsonschema_specifications-2025.9.1.tar.gz", hash = "sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d", size = 32855, upload-time = "2025-09-08T01:34:59.186Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl", hash = "sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe", size = 18437, upload-time = "2025-09-08T01:34:57.871Z" },
-]
-
-[[package]]
-name = "libpass"
-version = "1.9.4"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/b0/2d/953db970fa7bccd1d74e2870158878ab5b46776f3f34180ca49ce93c4ac8/libpass-1.9.4.tar.gz", hash = "sha256:4ff9a5ebf51aad1e8164453bc29c4a06926cf175a9501d87205612ba247f3cbd", size = 704877, upload-time = "2026-10-17T07:49:01.714Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/35/d08a8175f20cb453b3133845afce81378437730f5cd402bb411a5fd54841/libpass-1.9.4-py3-none-any.whl", hash = "sha256:a608621af2d7d64579957988fac287f230f88792c83a2d0f895afb05ee429489", size = 307138, upload-time = "2026-10-17T07:49:00.39Z" },
 ]
 
 [[package]]
@@ -1246,16 +1237,16 @@ wheels = [
 
 [[package]]
 name = "niquests"
-version = "3.21.3"
+version = "3.21.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "charset-normalizer" },
     { name = "urllib3-future" },
     { name = "wassima", marker = "sys_platform != 'emscripten'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0b/e1/e73e2cdb3374e7b442d708de6f87555f00faa4fdb3e347d5ae6df66d472a/niquests-3.21.3.tar.gz", hash = "sha256:6fd476cd2612da6690df6162bb4f314970695bc32ccb68033208d390bb1ac679", size = 1103048, upload-time = "2026-11-09T07:05:00.389Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fa/75/04e476d626a9d133a3e6ffb828afcd7980302fca0c7b9b273df3ff7f3828/niquests-3.21.5.tar.gz", hash = "sha256:3304d0a0ef31502549f1eaef10d2687ec50bf99281f8dfc1ef428fdcc191b787", size = 1103230, upload-time = "2026-12-11T16:01:45.39Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/54/72/4a0ba16f82c2d66854480079f5d6eee25be14025e171a2c25566d0c82db2/niquests-3.21.3-py3-none-any.whl", hash = "sha256:fce4988339389965418ab4ef94f7f246dba648cbeffa90cca33f801b882d3d7a", size = 229403, upload-time = "2026-11-09T07:04:58.352Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/00/dd8a6a196ec419ed6cb3dd15e02ade6ee356907743e608650493664a88b5/niquests-3.21.5-py3-none-any.whl", hash = "sha256:9a26787565bdb7d83412d6077439ef1f0a936a7d42cc6c1fd2be0bb276b1d803", size = 229407, upload-time = "2026-12-11T16:01:43.79Z" },
 ]
 
 [[package]]
@@ -1289,6 +1280,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7d/fa/3944b40b07da9ce895c0e6303a5ab7d53da063554f534556b134a54d6093/packaging-26.3.tar.gz", hash = "sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79", size = 313412, upload-time = "2026-08-04T18:15:28.737Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl", hash = "sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c", size = 129956, upload-time = "2026-08-04T18:15:27.159Z" },
+]
+
+[[package]]
+name = "passlib"
+version = "1.9.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/38/fed8eb065647a00f8bc603f6e55425776760a199a01e86672005da72bf10/passlib-1.9.6.tar.gz", hash = "sha256:f9d440ac69d82781df69bc231b1f48b09f8578766c3baed45d2eb734ae320b46", size = 769955, upload-time = "2026-12-03T07:29:14.367Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/58/ad/cf298368ab5746a49777b1e398010302fd9f360cd542ac74f4ed7e7fedcd/passlib-1.9.6-py3-none-any.whl", hash = "sha256:6eb8d453f04020d45c0e3c8004e9a9d3ee3a95a20a4f228cd0ad4ef8f4f04084", size = 307305, upload-time = "2026-12-03T07:29:13.142Z" },
 ]
 
 [[package]]
@@ -1755,21 +1755,21 @@ wheels = [
 
 [[package]]
 name = "radicale"
-version = "3.9.2"
+version = "3.9.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "defusedxml" },
-    { name = "libpass" },
+    { name = "passlib" },
     { name = "vobject" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d1/cc/369803acc91a1c4250ea1e3b5e7f949d9c67932c827d55ff7ec6d207bd97/radicale-3.9.2.tar.gz", hash = "sha256:d0ac4d537d0d357507eab9792183aee8861bfe8330fa4787574a276a4b091695", size = 304571, upload-time = "2026-11-17T06:45:36.793Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/f5/685ee2aec9ce0b8d1d190948641adc475171b5367b06fd1b45cfe702341a/radicale-3.9.3.tar.gz", hash = "sha256:fade97e4d474152f6797f10bdcbedc3f9a9be28176056cf987bc5f3e864d1371", size = 322005, upload-time = "2026-12-05T09:46:48.666Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7d/32/eb086f9bb5a7339296c57a9376728c701075aaafff20e3761e2f9c33f884/radicale-3.9.2-py3-none-any.whl", hash = "sha256:88a28c460af1f1c09745fefe1fb91aaf1b631499240eaaef5796a347b4c965ba", size = 339678, upload-time = "2026-11-17T06:45:34.781Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/24/38465960490c84174dd6b6ad86c5b3181410a57d9fbb8818a3d2a16f3f12/radicale-3.9.3-py3-none-any.whl", hash = "sha256:968c262fd82036da33667488e30aeb861dd80505429b40d10b384f07273aadc5", size = 349548, upload-time = "2026-12-05T09:46:47.202Z" },
 ]
 
 [[package]]
 name = "recurring-ical-events"
-version = "3.8.2"
+version = "3.10.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "icalendar" },
@@ -1777,9 +1777,9 @@ dependencies = [
     { name = "tzdata" },
     { name = "x-wr-timezone" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b9/f5/898abd8fbb25766ec6cb17b244730ebf192f47963c71eeacd61aadd903a1/recurring_ical_events-3.8.2.tar.gz", hash = "sha256:e731af31d0b7dec5cd47a1defacd8549e2f36fab1c1995e8b9f042822a0acf8e", size = 604992, upload-time = "2026-04-30T19:21:46.2Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d4/78/9f2f7bc143a391c49461b433d9447e9bff8beaf21b9218cc7348d6c061e6/recurring_ical_events-3.10.3.tar.gz", hash = "sha256:ba9223127b297511c374319339bcefc2c06cb1840a58b56c309cc7a7c17cb52a", size = 615214, upload-time = "2026-12-09T15:41:32.745Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/f7/d3eb4f545baf5d6daaa5881694517626fb7ad04036d94168197a4f021384/recurring_ical_events-3.8.2-py3-none-any.whl", hash = "sha256:9ad605e27b4fbeb70ee1c66205ade32550be15a57cedc579606522f1c67aef6d", size = 241358, upload-time = "2026-04-30T19:21:44.079Z" },
+    { url = "https://files.pythonhosted.org/packages/29/4d/0ebd9bcb32e02df8d7c377c4cb406ecf4dd0627dede7b11f85714c5ea8e9/recurring_ical_events-3.10.3-py3-none-any.whl", hash = "sha256:5f6cb2d464004ba990daae725e7557f6a81c0efdc7108171ca580541c57133f1", size = 256179, upload-time = "2026-12-09T15:41:31.178Z" },
 ]
 
 [[package]]
@@ -2014,17 +2014,17 @@ requires-dist = [
     { name = "argon2-cffi", specifier = ">=23.1" },
     { name = "caldav", specifier = ">=1.4" },
     { name = "cryptography", specifier = ">=44" },
-    { name = "fastmcp", specifier = "==4.2.6" },
-    { name = "google-auth", specifier = "==2.63.1" },
+    { name = "fastmcp", specifier = "==4.2.8" },
+    { name = "google-auth", specifier = "==2.63.5" },
     { name = "imapclient", specifier = "==4.3.0" },
-    { name = "inscriptis", specifier = "==2.7.7" },
+    { name = "inscriptis", specifier = "==2.8.0" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "niquests", specifier = ">=3.21" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "recurring-ical-events", specifier = ">=3.0" },
     { name = "requests", specifier = ">=2.32" },
-    { name = "uvicorn", specifier = "==0.54.0" },
+    { name = "uvicorn", specifier = "==0.56.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -2108,15 +2108,15 @@ wheels = [
 
 [[package]]
 name = "uvicorn"
-version = "0.54.0"
+version = "0.56.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "h11" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/da/34/30e9280707135d2cfc589dfff3cb796bd07a3aeb1a3e415ba09dd89d7bb4/uvicorn-0.54.0.tar.gz", hash = "sha256:a2e33cbfaa0306f8e6b0c13e0cb89d7d7a2da3e62b90c66e18c33d9807b28620", size = 112283, upload-time = "2026-09-25T06:52:37.601Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b5/ed/e5edf642fd8ce51f4695d71ce6ac8a3396bf04ddc0c58fa1e88979096117/uvicorn-0.56.0.tar.gz", hash = "sha256:060a22a20146effda0dc29a84b500504a5645f357b796f2e53c075b39c3ca440", size = 116944, upload-time = "2026-12-07T13:56:52.882Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/38/0c/b54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943/uvicorn-0.54.0-py3-none-any.whl", hash = "sha256:505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf", size = 87427, upload-time = "2026-09-25T06:52:35.829Z" },
+    { url = "https://files.pythonhosted.org/packages/89/03/e02c59c64b5e225d7a277e10586ac3e60ddb3c9ee839ce201313520d914a/uvicorn-0.56.0-py3-none-any.whl", hash = "sha256:978b4f27e7959078085df9213cc290aa1e3eb03de47dbee9dc3522dbd861827d", size = 88595, upload-time = "2026-12-07T13:56:51.747Z" },
 ]
 
 [[package]]
