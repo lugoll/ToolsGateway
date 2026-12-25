@@ -5,11 +5,11 @@ description = "Multi-user MCP gateway: proxies remote MCP servers and hosts nati
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
-    "fastmcp==4.2.8",
-    "uvicorn==0.56.0",
+    "fastmcp==4.2.10",
+    "uvicorn==0.58.0",
     "imapclient==4.3.0",
-    "inscriptis==2.8.0",
-    "google-auth==2.63.5",
+    "inscriptis==2.9.0",
+    "google-auth==2.63.7",
     "requests>=2.32",
     "pyyaml>=6.0",
     "cryptography>=44",
